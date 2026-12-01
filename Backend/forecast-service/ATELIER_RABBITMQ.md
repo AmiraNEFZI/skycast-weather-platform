@@ -194,10 +194,10 @@ Nouvelle prévision quotidienne disponible : ville-tunis le 2026-12-15 (15.0°C 
 - `GET /api/forecasts/quotidiennes/{id}` - Par ID
 
 ### Admin (Sans JWT en mode dev)
-- `POST /api/admin/previsions/quotidiennes` - Créer une prévision (déclenche RabbitMQ)
-- `PUT /api/admin/previsions/quotidiennes/{id}` - Corriger
-- `DELETE /api/admin/previsions/quotidiennes/{id}` - Supprimer
-- `DELETE /api/admin/previsions/quotidiennes/ville/{villeId}` - Purger par ville
+- `POST /api/admin/forecasts/quotidiennes` - Créer une prévision (déclenche RabbitMQ)
+- `PUT /api/admin/forecasts/quotidiennes/{id}` - Corriger
+- `DELETE /api/admin/forecasts/quotidiennes/{id}` - Supprimer
+- `DELETE /api/admin/forecasts/villes/{villeId}` - Purger par ville
 
 ## Villes disponibles (DataInitializer)
 - `ville-tunis`

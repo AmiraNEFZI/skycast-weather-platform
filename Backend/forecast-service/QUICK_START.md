@@ -76,7 +76,7 @@ mvn spring-boot:run -Dserver.port=8083 -Dinstance.role=producer
 
 ### 4. Tester avec Postman
 
-**POST** `http://localhost:8083/api/admin/previsions/quotidiennes`
+**POST** `http://localhost:8083/api/admin/forecasts/quotidiennes`
 
 Headers:
 ```

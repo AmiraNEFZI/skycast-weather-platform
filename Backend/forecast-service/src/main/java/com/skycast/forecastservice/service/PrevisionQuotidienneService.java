@@ -33,6 +33,9 @@ public class PrevisionQuotidienneService {
     @Value("${ms1.verification.enabled:false}")
     private boolean ms1VerificationEnabled;
 
+    @Value("${rabbitmq.enabled:true}")
+    private boolean rabbitmqEnabled;
+
     // ── Lecture publique ──────────────────────────────────────────────────────
 
     public List<PrevisionQuotidienneResponse> getAll() {
@@ -76,11 +79,16 @@ public class PrevisionQuotidienneService {
 
         PrevisionQuotidienne saved = repository.save(doc);
 
-        String message = "Nouvelle prévision quotidienne disponible : " 
-                + saved.getVilleId() + " le " + saved.getDate() 
-                + " (" + saved.getTemperatureMin() + "°C - " + saved.getTemperatureMax() + "°C)";
-        
-        forecastProducer.envoyerNotification(message);
+        if (rabbitmqEnabled) {
+            String message = "Nouvelle prévision quotidienne disponible : " 
+                    + saved.getVilleId() + " le " + saved.getDate() 
+                    + " (" + saved.getTemperatureMin() + "°C - " + saved.getTemperatureMax() + "°C)";
+            
+            forecastProducer.envoyerNotification(message);
+        } else {
+            log.info("[MS3] RabbitMQ désactivé - notification non envoyée pour: {} le {}", 
+                    saved.getVilleId(), saved.getDate());
+        }
 
         return toResponse(saved);
     }
