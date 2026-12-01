@@ -1,47 +1,78 @@
 # Quick Start - RabbitMQ Atelier
 
-## ⚠️ Si Port 8761 Déjà Utilisé
+## ⚠️ Si Port Déjà Utilisé
 
-Vérifier et arrêter Eureka existant :
-```cmd
-netstat -ano | findstr :8761
-taskkill /F /PID <numero_PID>
+Vérifier et arrêter les instances existantes :
+```powershell
+# Trouver les processus
+netstat -ano | findstr :8083
+netstat -ano | findstr :8084
+
+# Arrêter le processus (remplacer <PID> par le numéro)
+taskkill /F /PID <PID>
 ```
 
-## Commandes Rapides (CMD - Windows)
+## Commandes Rapides
 
-### 1. Démarrer Eureka (Terminal 1)
-```cmd
+### PowerShell (Recommandé)
+
+#### 1. Démarrer Eureka (Terminal 1)
+```powershell
 cd Backend\eureka
 mvn spring-boot:run
 ```
-Attendre : `Started EurekaApplication` sur http://localhost:8761
 
-### 2. Démarrer Consumer Instance (Terminal 2)
+#### 2. Démarrer Consumer Instance (Terminal 2)
+```powershell
+cd Backend\forecast-service
+mvn spring-boot:run `"-Dserver.port=8084`" `"-Dinstance.role=consumer`"
+```
+
+#### 3. Démarrer Producer Instance (Terminal 3)
+```powershell
+cd Backend\forecast-service
+mvn spring-boot:run `"-Dserver.port=8083`" `"-Dinstance.role=producer`"
+```
+
+### CMD (Alternative)
+
+#### 2. Consumer Instance
 ```cmd
 cd Backend\forecast-service
 mvn spring-boot:run -Dserver.port=8084 -Dinstance.role=consumer
 ```
-Attendre : `Started ForecastServiceApplication` sur port 8084
 
-### 3. Démarrer Producer Instance (Terminal 3)
+#### 3. Producer Instance
 ```cmd
 cd Backend\forecast-service
 mvn spring-boot:run -Dserver.port=8083 -Dinstance.role=producer
 ```
-Attendre : `Started ForecastServiceApplication` sur port 8083
 
-## Alternative: Utiliser IntelliJ Run Configurations
+## 🎯 Solution la Plus Simple: IntelliJ Run Configurations
 
 ### Configuration 1: Consumer (8084)
-- Main class: `com.skycast.forecastservice.ForecastServiceApplication`
-- VM options: `-Dserver.port=8084 -Dinstance.role=consumer`
-- Name: `Forecast Consumer (8084)`
+1. Ouvrir Run → Edit Configurations
+2. Cliquer sur "+" → Spring Boot
+3. Paramètres:
+   - **Name**: `Forecast Consumer (8084)`
+   - **Main class**: `com.skycast.forecastservice.ForecastServiceApplication`
+   - **VM options**: `-Dserver.port=8084 -Dinstance.role=consumer`
+   - **Working directory**: `$MODULE_WORKING_DIR$`
+4. Cliquer Apply
 
 ### Configuration 2: Producer (8083)
-- Main class: `com.skycast.forecastservice.ForecastServiceApplication`
-- VM options: `-Dserver.port=8083 -Dinstance.role=producer`
-- Name: `Forecast Producer (8083)`
+1. Dupliquer la configuration Consumer
+2. Modifier:
+   - **Name**: `Forecast Producer (8083)`
+   - **VM options**: `-Dserver.port=8083 -Dinstance.role=producer`
+3. Cliquer Apply
+
+### Lancer les Deux Instances
+1. Sélectionner "Forecast Consumer (8084)" dans la toolbar
+2. Cliquer le bouton Run (▶️)
+3. Attendre le démarrage complet
+4. Sélectionner "Forecast Producer (8083)"
+5. Cliquer Run (▶️) à nouveau
 
 ### 4. Tester avec Postman
 
