@@ -1,6 +1,14 @@
 # Quick Start - RabbitMQ Atelier
 
-## Commandes Rapides
+## ⚠️ Si Port 8761 Déjà Utilisé
+
+Vérifier et arrêter Eureka existant :
+```cmd
+netstat -ano | findstr :8761
+taskkill /F /PID <numero_PID>
+```
+
+## Commandes Rapides (CMD - Windows)
 
 ### 1. Démarrer Eureka (Terminal 1)
 ```cmd
@@ -12,16 +20,28 @@ Attendre : `Started EurekaApplication` sur http://localhost:8761
 ### 2. Démarrer Consumer Instance (Terminal 2)
 ```cmd
 cd Backend\forecast-service
-mvn spring-boot:run -Dspring-boot.run.arguments="--server.port=8084 --instance.role=consumer"
+mvn spring-boot:run -Dserver.port=8084 -Dinstance.role=consumer
 ```
 Attendre : `Started ForecastServiceApplication` sur port 8084
 
 ### 3. Démarrer Producer Instance (Terminal 3)
 ```cmd
 cd Backend\forecast-service
-mvn spring-boot:run -Dspring-boot.run.arguments="--server.port=8083 --instance.role=producer"
+mvn spring-boot:run -Dserver.port=8083 -Dinstance.role=producer
 ```
 Attendre : `Started ForecastServiceApplication` sur port 8083
+
+## Alternative: Utiliser IntelliJ Run Configurations
+
+### Configuration 1: Consumer (8084)
+- Main class: `com.skycast.forecastservice.ForecastServiceApplication`
+- VM options: `-Dserver.port=8084 -Dinstance.role=consumer`
+- Name: `Forecast Consumer (8084)`
+
+### Configuration 2: Producer (8083)
+- Main class: `com.skycast.forecastservice.ForecastServiceApplication`
+- VM options: `-Dserver.port=8083 -Dinstance.role=producer`
+- Name: `Forecast Producer (8083)`
 
 ### 4. Tester avec Postman
 

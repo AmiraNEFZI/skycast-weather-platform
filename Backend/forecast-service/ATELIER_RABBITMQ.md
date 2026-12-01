@@ -103,15 +103,20 @@ forecastProducer.envoyerNotification(message);
 4. **Instance Consommatrice** (port 8084) - Démarrer EN PREMIER
    ```cmd
    cd Backend\forecast-service
-   mvn spring-boot:run -Dspring-boot.run.arguments="--server.port=8084 --instance.role=consumer"
+   mvn spring-boot:run -Dserver.port=8084 -Dinstance.role=consumer
    ```
    ⚠️ Démarrer le consumer en premier pour que la queue soit déclarée
 
 5. **Instance Productrice** (port 8083)
    ```cmd
    cd Backend\forecast-service
-   mvn spring-boot:run -Dspring-boot.run.arguments="--server.port=8083 --instance.role=producer"
+   mvn spring-boot:run -Dserver.port=8083 -Dinstance.role=producer
    ```
+
+**Alternative avec IntelliJ IDEA:**
+- Créer deux Run Configurations avec VM options:
+  - Consumer: `-Dserver.port=8084 -Dinstance.role=consumer`
+  - Producer: `-Dserver.port=8083 -Dinstance.role=producer`
 
 ### Étape 2 : Vérifier RabbitMQ
 
