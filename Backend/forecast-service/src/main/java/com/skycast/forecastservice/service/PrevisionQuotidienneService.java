@@ -8,6 +8,7 @@ import com.skycast.forecastservice.enums.SourcePrevision;
 import com.skycast.forecastservice.exception.ConflictException;
 import com.skycast.forecastservice.exception.ResourceNotFoundException;
 import com.skycast.forecastservice.exception.ServiceUnavailableException;
+import com.skycast.forecastservice.producer.ForecastProducer;
 import com.skycast.forecastservice.repository.PrevisionQuotidienneRepository;
 import feign.FeignException;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +28,7 @@ public class PrevisionQuotidienneService {
 
     private final PrevisionQuotidienneRepository repository;
     private final MS1LocationClient ms1Client;
+    private final ForecastProducer forecastProducer;
 
     @Value("${ms1.verification.enabled:false}")
     private boolean ms1VerificationEnabled;
@@ -72,7 +74,15 @@ public class PrevisionQuotidienneService {
                 .modifieLe(LocalDateTime.now())
                 .build();
 
-        return toResponse(repository.save(doc));
+        PrevisionQuotidienne saved = repository.save(doc);
+
+        String message = "Nouvelle prévision quotidienne disponible : " 
+                + saved.getVilleId() + " le " + saved.getDate() 
+                + " (" + saved.getTemperatureMin() + "°C - " + saved.getTemperatureMax() + "°C)";
+        
+        forecastProducer.envoyerNotification(message);
+
+        return toResponse(saved);
     }
 
     public PrevisionQuotidienneResponse corriger(String id, PrevisionQuotidienneRequest request, String adminId) {

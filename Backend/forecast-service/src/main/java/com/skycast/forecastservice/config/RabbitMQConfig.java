@@ -31,6 +31,8 @@ public class RabbitMQConfig {
     @Value("${app.rabbitmq.queue.location-deleted}")
     private String locationDeletedQueue;
 
+    public static final String FORECAST_QUEUE = "forecastQueue";
+
     // ── Connection factory – lazy connect so app starts without RabbitMQ ──────
     @Bean
     public ConnectionFactory connectionFactory() {
@@ -59,6 +61,12 @@ public class RabbitMQConfig {
         return BindingBuilder.bind(locationDeletedQueue)
                 .to(skyCastExchange)
                 .with("location.deleted");
+    }
+
+    // ── Queue : for Atelier RabbitMQ – communication between instances ────────
+    @Bean
+    public Queue forecastQueue() {
+        return new Queue(FORECAST_QUEUE, true);
     }
 
     // ── JSON serializer ───────────────────────────────────────────────────────
