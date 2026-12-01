@@ -60,8 +60,9 @@ public class AdminController {
             @Valid @RequestBody ConfigurationSynchronisationRequest request,
             @AuthenticationPrincipal Jwt jwt) {
 
+        String adminId = (jwt != null) ? jwt.getSubject() : "anonymous-admin";
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(configService.creer(request, jwt.getSubject()));
+                .body(configService.creer(request, adminId));
     }
 
     @GetMapping("/sync-configs")
@@ -80,7 +81,8 @@ public class AdminController {
             @Valid @RequestBody ConfigurationSynchronisationRequest request,
             @AuthenticationPrincipal Jwt jwt) {
 
-        return ResponseEntity.ok(configService.modifier(id, request, jwt.getSubject()));
+        String adminId = (jwt != null) ? jwt.getSubject() : "anonymous-admin";
+        return ResponseEntity.ok(configService.modifier(id, request, adminId));
     }
 
     @DeleteMapping("/sync-configs/{id}")
@@ -120,8 +122,9 @@ public class AdminController {
             @Valid @RequestBody PrevisionHoraireRequest request,
             @AuthenticationPrincipal Jwt jwt) {
 
+        String adminId = (jwt != null) ? jwt.getSubject() : "anonymous-admin";
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(horaireService.creerManuelle(request, jwt.getSubject()));
+                .body(horaireService.creerManuelle(request, adminId));
     }
 
     @GetMapping("/forecasts/horaires")
@@ -146,7 +149,8 @@ public class AdminController {
             @Valid @RequestBody PrevisionHoraireRequest request,
             @AuthenticationPrincipal Jwt jwt) {
 
-        return ResponseEntity.ok(horaireService.corriger(id, request, jwt.getSubject()));
+        String adminId = (jwt != null) ? jwt.getSubject() : "anonymous-admin";
+        return ResponseEntity.ok(horaireService.corriger(id, request, adminId));
     }
 
     @DeleteMapping("/forecasts/horaires/{id}")
@@ -162,8 +166,10 @@ public class AdminController {
             @Valid @RequestBody PrevisionQuotidienneRequest request,
             @AuthenticationPrincipal Jwt jwt) {
 
+        String adminId = (jwt != null) ? jwt.getSubject() : "anonymous-admin";
+        
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(quotidienneService.creerManuelle(request, jwt.getSubject()));
+                .body(quotidienneService.creerManuelle(request, adminId));
     }
 
     @GetMapping("/forecasts/quotidiennes")
@@ -187,7 +193,8 @@ public class AdminController {
             @Valid @RequestBody PrevisionQuotidienneRequest request,
             @AuthenticationPrincipal Jwt jwt) {
 
-        return ResponseEntity.ok(quotidienneService.corriger(id, request, jwt.getSubject()));
+        String adminId = (jwt != null) ? jwt.getSubject() : "anonymous-admin";
+        return ResponseEntity.ok(quotidienneService.corriger(id, request, adminId));
     }
 
     @DeleteMapping("/forecasts/quotidiennes/{id}")
