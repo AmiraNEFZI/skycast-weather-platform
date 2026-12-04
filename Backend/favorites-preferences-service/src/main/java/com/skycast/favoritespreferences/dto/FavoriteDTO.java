@@ -1,0 +1,36 @@
+package com.skycast.favoritespreferences.dto;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDateTime;
+
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+@JsonInclude(JsonInclude.Include.NON_NULL)
+public class FavoriteDTO {
+    
+    private String id;  // Changed from Long to String for MongoDB ObjectId
+    
+    @NotNull(message = "cityId is required")
+    private Long cityId;
+    
+    private String cityName;
+    private String country;
+    
+    @Size(max = 50, message = "alias must be max 50 characters")
+    private String alias;
+    
+    @NotNull(message = "position is required and must be >= 1")
+    private Integer position;
+    
+    private Boolean isDefault;
+    private LocalDateTime createdAt;
+}
