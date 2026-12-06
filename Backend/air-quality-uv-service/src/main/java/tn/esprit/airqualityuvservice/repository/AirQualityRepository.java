@@ -1,4 +1,236 @@
 package tn.esprit.airqualityuvservice.repository;
 
+import com.influxdb.client.InfluxDBClient;
+import com.influxdb.client.domain.WritePrecision;
+import com.influxdb.client.write.Point;
+import org.springframework.stereotype.Repository;
+import tn.esprit.airqualityuvservice.model.ReleveAirQualityUV;
+import com.influxdb.query.FluxTable;
+import com.influxdb.query.FluxRecord;
+import java.util.List;
+import java.util.Optional;
+import java.util.ArrayList;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+
+@Repository
 public class AirQualityRepository {
+
+    private final InfluxDBClient client;
+
+    public AirQualityRepository(InfluxDBClient client) {
+        this.client = client;
+    }
+
+    public void save(ReleveAirQualityUV releve) {
+
+        Point point = Point.measurement("air_quality")
+                .addTag("villeId", releve.getVilleId().toString())
+                .addField("usAqi", releve.getUsAqi())
+                .addField("pm25", releve.getPm25())
+                .addField("pm10", releve.getPm10())
+                .addField("uvIndex", releve.getUvIndex())
+                .addField("source", releve.getSource())
+                .time(releve.getTimestamp(), WritePrecision.NS);
+
+        client.getWriteApiBlocking().writePoint(point);
+    }
+
+    public Optional<ReleveAirQualityUV> findLatestByVilleId(
+            Integer villeId) {
+
+        String flux = """
+            from(bucket: "air_quality_uv")
+              |> range(start: -30d)
+              |> filter(fn: (r) =>
+                  r._measurement == "air_quality")
+              |> filter(fn: (r) =>
+                  r.villeId == "%d")
+              |> pivot(
+                  rowKey: ["_time"],
+                  columnKey: ["_field"],
+                  valueColumn: "_value")
+              |> group()
+              |> sort(columns: ["_time"], desc: true)
+              |> limit(n: 1)
+            """.formatted(villeId);
+
+        List<FluxTable> tables = client.getQueryApi().query(flux);
+
+        for (FluxTable table : tables) {
+            for (FluxRecord record : table.getRecords()) {
+
+                return Optional.of(
+                        ReleveAirQualityUV.builder()
+                                .villeId(villeId)
+                                .timestamp(record.getTime())
+                                .usAqi(toInteger(record.getValueByKey("usAqi")))
+                                .pm25(toDouble(record.getValueByKey("pm25")))
+                                .pm10(toDouble(record.getValueByKey("pm10")))
+                                .uvIndex(toDouble(record.getValueByKey("uvIndex")))
+                                .source((String) record.getValueByKey("source"))
+                                .build()
+                );
+            }
+        }
+
+        return Optional.empty();
+    }
+
+    private Integer toInteger(Object value) {
+        return value == null ? null : ((Number) value).intValue();
+    }
+
+    private Double toDouble(Object value) {
+        return value == null ? null : ((Number) value).doubleValue();
+    }
+
+    public List<ReleveAirQualityUV> findHistoryByVilleId(
+            Integer villeId, int hours) {
+
+        if (hours <= 0 || hours > 720) {
+            throw new IllegalArgumentException(
+                    "La periode doit etre comprise entre 1 et 720 heures."
+            );
+        }
+
+        String flux = """
+            from(bucket: "air_quality_uv")
+              |> range(start: -%dh)
+              |> filter(fn: (r) =>
+                  r._measurement == "air_quality")
+              |> filter(fn: (r) =>
+                  r.villeId == "%d")
+              |> pivot(
+                  rowKey: ["_time"],
+                  columnKey: ["_field"],
+                  valueColumn: "_value")
+              |> group()
+              |> sort(columns: ["_time"], desc: false)
+            """.formatted(hours, villeId);
+
+        List<FluxTable> tables = client.getQueryApi().query(flux);
+
+        List<ReleveAirQualityUV> historique = new ArrayList<>();
+
+        for (FluxTable table : tables) {
+            for (FluxRecord record : table.getRecords()) {
+
+                ReleveAirQualityUV releve =
+                        ReleveAirQualityUV.builder()
+                                .villeId(villeId)
+                                .timestamp(record.getTime())
+                                .usAqi(toInteger(record.getValueByKey("usAqi")))
+                                .pm25(toDouble(record.getValueByKey("pm25")))
+                                .pm10(toDouble(record.getValueByKey("pm10")))
+                                .uvIndex(toDouble(record.getValueByKey("uvIndex")))
+                                .source((String) record.getValueByKey("source"))
+                                .build();
+
+                historique.add(releve);
+            }
+        }
+
+        return historique;
+    }
+
+    public void update(ReleveAirQualityUV releve) {
+        save(releve);
+    }
+
+    public void delete(Integer villeId, Instant timestamp) {
+
+        OffsetDateTime start =
+                timestamp.atOffset(ZoneOffset.UTC);
+
+        OffsetDateTime stop =
+                timestamp.plusNanos(1).atOffset(ZoneOffset.UTC);
+
+        String predicate =
+                "_measurement=\"air_quality\" AND villeId=\""
+                        + villeId + "\"";
+
+        client.getDeleteApi().delete(
+                start,
+                stop,
+                predicate,
+                "air_quality_uv",
+                "skycast"
+        );
+    }
+
+    public Optional<Double> calculateAverageAqi(Integer villeId) {
+
+        String flux = """
+            from(bucket: "air_quality_uv")
+              |> range(start: -24h)
+              |> filter(fn: (r) =>
+                  r._measurement == "air_quality")
+              |> filter(fn: (r) =>
+                  r.villeId == "%d")
+              |> filter(fn: (r) =>
+                  r._field == "usAqi")
+              |> group()
+              |> mean()
+            """.formatted(villeId);
+
+        List<FluxTable> tables = client.getQueryApi().query(flux);
+
+        for (FluxTable table : tables) {
+            for (FluxRecord record : table.getRecords()) {
+
+                return Optional.ofNullable(
+                        toDouble(record.getValue())
+                );
+            }
+        }
+
+        return Optional.empty();
+    }
+
+    public Optional<ReleveAirQualityUV> findByVilleIdAndTimestamp(
+            Integer villeId, Instant timestamp) {
+
+        String flux = """
+            from(bucket: "air_quality_uv")
+              |> range(
+                  start: time(v: "%s"),
+                  stop: time(v: "%s"))
+              |> filter(fn: (r) =>
+                  r._measurement == "air_quality")
+              |> filter(fn: (r) =>
+                  r.villeId == "%d")
+              |> pivot(
+                  rowKey: ["_time"],
+                  columnKey: ["_field"],
+                  valueColumn: "_value")
+            """.formatted(
+                timestamp,
+                timestamp.plusNanos(1),
+                villeId
+        );
+
+        List<FluxTable> tables = client.getQueryApi().query(flux);
+
+        for (FluxTable table : tables) {
+            for (FluxRecord record : table.getRecords()) {
+
+                return Optional.of(
+                        ReleveAirQualityUV.builder()
+                                .villeId(villeId)
+                                .timestamp(record.getTime())
+                                .usAqi(toInteger(record.getValueByKey("usAqi")))
+                                .pm25(toDouble(record.getValueByKey("pm25")))
+                                .pm10(toDouble(record.getValueByKey("pm10")))
+                                .uvIndex(toDouble(record.getValueByKey("uvIndex")))
+                                .source((String) record.getValueByKey("source"))
+                                .build()
+                );
+            }
+        }
+
+        return Optional.empty();
+    }
+
 }
