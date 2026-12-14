@@ -31,6 +31,7 @@ public class ParcelleRequest {
     private Double surfaceHa;
 
     @NotNull(message = "dateSemis est obligatoire")
+    @PastOrPresent(message = "La date de semis ne peut pas être dans le futur")
     private LocalDate dateSemis;
 
     @NotNull(message = "typeSol est obligatoire")

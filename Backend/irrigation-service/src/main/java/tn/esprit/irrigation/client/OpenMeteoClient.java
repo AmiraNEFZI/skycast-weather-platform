@@ -14,7 +14,13 @@ public class OpenMeteoClient {
     private final RestClient rest;
 
     public OpenMeteoClient(@Value("${openmeteo.base-url}") String baseUrl) {
-        this.rest = RestClient.builder().baseUrl(baseUrl).build();
+        var factory = new org.springframework.http.client.SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(3000);
+        factory.setReadTimeout(5000);
+        this.rest = RestClient.builder()
+                .baseUrl(baseUrl)
+                .requestFactory(factory)
+                .build();
     }
 
     /** ET0 et pluie (mm) des derniers jours ; le dernier élément est aujourd'hui (jour non terminé). */

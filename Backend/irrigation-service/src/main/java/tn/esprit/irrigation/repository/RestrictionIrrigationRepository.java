@@ -14,9 +14,8 @@ public interface RestrictionIrrigationRepository extends JpaRepository<Restricti
     
     List<RestrictionIrrigation> findByVilleId(String villeId);
     
-    @Query("SELECT r FROM RestrictionIrrigation r WHERE r.villeId = :villeId " +
-           "AND :date BETWEEN r.dateDebut AND r.dateFin")
-    Optional<RestrictionIrrigation> findActiveRestrictionByVilleIdAndDate(String villeId, LocalDate date);
+    @Query("SELECT r FROM RestrictionIrrigation r WHERE r.villeId = :villeId AND :date BETWEEN r.dateDebut AND r.dateFin ORDER BY r.dateFin DESC")
+    List<RestrictionIrrigation> findActivesAt(String villeId, LocalDate date);
     
     @Query("SELECT r FROM RestrictionIrrigation r WHERE r.villeId = :villeId " +
            "AND r.dateFin >= :today")
