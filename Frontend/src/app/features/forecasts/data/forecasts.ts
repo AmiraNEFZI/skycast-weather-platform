@@ -9,6 +9,8 @@ import { DemoConflict } from '../../../core/session/user-mock';
 import { City } from '../../locations/location';
 import { CatalogStore } from '../../locations/data/city-catalog';
 import { Condition, conditions } from '../../weather/data/weather';
+import { AUTH_MODE } from '../../../core/config/api-config';
+import { ForecastApi } from './forecast-api';
 
 export interface ForecastHour { localTime: string; temperatureC: number | null; rainPercent: number | null }
 export interface ForecastDay { date: string; minC: number; maxC: number; condition: Condition }
@@ -29,6 +31,12 @@ interface ForecastPort {
 
 const hourMs = 3_600_000;
 const temperature: Record<string, number> = { '1': 22, '2': 24, '4': 26, '5': 23, '6': 21, '8': 22, '9': 12 };
+
+// Map backend ConditionMeteo → frontend Condition key
+function mapCondition(c: string): Condition {
+  if (c === 'PLUIE') return 'PLUIE';
+  return 'ENSOLEILLE';
+}
 
 @Injectable({ providedIn: 'root' })
 export class ForecastData {
@@ -139,13 +147,42 @@ export class ForecastData {
 export const FORECASTS = new InjectionToken<ForecastPort>('Prévisions météo', {
   providedIn: 'root',
   factory: () => {
+    if (AUTH_MODE === 'keycloak') {
+      // ── Real backend ──────────────────────────────────────────────────────
+      const api = inject(ForecastApi);
+      return {
+        hourly: (city: City) =>
+          api.getHoraires(city.id).pipe(
+            map((items) =>
+              items.slice(0, 24).map((h) => ({
+                localTime: h.dateHeure,          // ISO string from backend
+                temperatureC: h.temperature,
+                rainPercent: h.probabilitePluie,
+              })),
+            ),
+          ),
+        daily: (city: City) =>
+          api.getQuotidiennes(city.id).pipe(
+            map((items) =>
+              items.slice(0, 7).map((d) => ({
+                date: d.date,
+                minC: d.temperatureMin ?? 0,
+                maxC: d.temperatureMax ?? 0,
+                condition: mapCondition(d.condition),
+              })),
+            ),
+          ),
+      };
+    }
+
+    // ── Demo mode (original mock) ─────────────────────────────────────────
     const delay = inject(DEMO_CONFIG).responseDelayMs;
     const data = inject(ForecastData);
     return {
-      hourly: (city) => timer(delay).pipe(map(() => data.rows(city, 'hourly').slice(0, 24).map((row) => ({
+      hourly: (city: City) => timer(delay).pipe(map(() => data.rows(city, 'hourly').slice(0, 24).map((row) => ({
         localTime: row.time, temperatureC: row.first, rainPercent: row.second,
       })))),
-      daily: (city) => timer(delay / 2).pipe(map(() => data.rows(city, 'daily').slice(0, 7).map((row) => ({
+      daily: (city: City) => timer(delay / 2).pipe(map(() => data.rows(city, 'daily').slice(0, 7).map((row) => ({
         date: row.time, minC: row.first, maxC: row.second, condition: row.condition,
       })))),
     };

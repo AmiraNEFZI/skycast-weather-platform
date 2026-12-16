@@ -4,5 +4,7 @@ public enum TypeActivite {
     RANDONNEE,
     PLAGE,
     PIQUE_NIQUE,
-    SPORT_EXTERIEUR
+    SPORT_EXTERIEUR,
+    COURSE,
+    VELO
 }

@@ -9,7 +9,7 @@
  * ⚠️ Ne commitez PAS ce changement : chaque développeur choisit son mode localement.
  */
 
-export const API_BASE_URL = 'http://localhost:8085';
+export const API_BASE_URL = 'http://localhost:8000';
 
 export const KEYCLOAK_CONFIG = {
   url: 'http://localhost:8080',
