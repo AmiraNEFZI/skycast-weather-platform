@@ -26,6 +26,9 @@ public class SecurityConfig {
                 .authorizeExchange(exchange -> exchange
                         .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .pathMatchers("/eureka/**", "/actuator/health/**").permitAll()
+                        // Public reads - no token needed
+                        .pathMatchers(HttpMethod.GET, "/api/forecasts/horaires/**").permitAll()
+                        .pathMatchers(HttpMethod.GET, "/api/forecasts/quotidiennes/**").permitAll()
                         .pathMatchers(HttpMethod.GET, "/api/irrigation/cultures", "/api/irrigation/cultures/**").permitAll()
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()))

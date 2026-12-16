@@ -25,8 +25,22 @@ public class DataInitializer implements CommandLineRunner {
     @Override
     public void run(String... args) {
 
-        if (configRepo.count() > 0) {
+        // Always reseed hourly forecasts with current future timestamps
+        // (past ones are cleaned up by the nightly scheduler)
+        if (configRepo.count() > 0 && horaireRepo.count() > 0) {
             log.info("[MS3] Database already initialized – skipping.");
+            return;
+        }
+
+        // If configs exist but horaires are gone (cleaned up), just reseed horaires
+        if (configRepo.count() > 0 && horaireRepo.count() == 0) {
+            log.info("[MS3] Re-seeding hourly forecasts with current timestamps...");
+            String tunis  = "ville-tunis";
+            String paris  = "ville-paris";
+            String london = "ville-london";
+            LocalDateTime base = LocalDateTime.now().plusHours(1).withMinute(0).withSecond(0).withNano(0);
+            seedHoraires(tunis, paris, london, base);
+            log.info("[MS3] Hourly forecasts re-seeded.");
             return;
         }
 
@@ -58,24 +72,9 @@ public class DataInitializer implements CommandLineRunner {
                 .modifiePar("admin-2").build()
         ));
 
-        // ── PrevisionHoraire ──────────────────────────────────────────────────
-        horaireRepo.saveAll(List.of(
-            buildHoraire(tunis, now.withHour(8).withMinute(0),  24.0, 5,  ConditionMeteo.ENSOLEILLE),
-            buildHoraire(tunis, now.withHour(10).withMinute(0), 27.5, 10, ConditionMeteo.ENSOLEILLE),
-            buildHoraire(tunis, now.withHour(12).withMinute(0), 31.0, 15, ConditionMeteo.ENSOLEILLE),
-            buildHoraire(tunis, now.withHour(14).withMinute(0), 33.0, 20, ConditionMeteo.ENSOLEILLE),
-            buildHoraire(tunis, now.withHour(16).withMinute(0), 29.0, 40, ConditionMeteo.ENSOLEILLE),
-            buildHoraire(tunis, now.withHour(18).withMinute(0), 25.0, 60, ConditionMeteo.PLUIE),
-
-            buildHoraire(paris, now.withHour(8).withMinute(0),  12.0, 70, ConditionMeteo.PLUIE),
-            buildHoraire(paris, now.withHour(10).withMinute(0), 13.5, 65, ConditionMeteo.PLUIE),
-            buildHoraire(paris, now.withHour(12).withMinute(0), 15.0, 30, ConditionMeteo.ENSOLEILLE),
-            buildHoraire(paris, now.withHour(14).withMinute(0), 16.0, 20, ConditionMeteo.ENSOLEILLE),
-
-            buildHoraire(london, now.withHour(9).withMinute(0),  9.0,  80, ConditionMeteo.PLUIE),
-            buildHoraire(london, now.withHour(11).withMinute(0), 10.5, 75, ConditionMeteo.PLUIE),
-            buildHoraire(london, now.withHour(13).withMinute(0), 11.0, 50, ConditionMeteo.PLUIE)
-        ));
+        // ── PrevisionHoraire – use future timestamps so the nightly cleaner never removes them ──
+        LocalDateTime base = now.plusHours(1).withMinute(0).withSecond(0).withNano(0);
+        seedHoraires(tunis, paris, london, base);
 
         // ── PrevisionQuotidienne ──────────────────────────────────────────────
         quotidienneRepo.saveAll(List.of(
@@ -131,6 +130,30 @@ public class DataInitializer implements CommandLineRunner {
         ));
 
         log.info("[MS3] Sample data inserted: 3 configs, 13 hourly, 14 daily, 6 activities.");
+    }
+
+    private void seedHoraires(String tunis, String paris, String london, LocalDateTime base) {
+        // 24 future hourly forecasts per city (base+1h, base+2h ... base+24h)
+        List<PrevisionHoraire> list = new java.util.ArrayList<>();
+        double[] tunisTemps  = {24, 26, 28, 31, 33, 32, 30, 29, 27, 25, 23, 22, 23, 25, 27, 30, 31, 29, 27, 25, 23, 22, 21, 22};
+        int[]    tunisProb   = {5,  5,  10, 10, 15, 20, 25, 40, 55, 60, 50, 40, 30, 20, 15, 10, 10, 10, 10, 10, 5,  5,  5,  5 };
+        double[] parisTemps  = {12, 11, 11, 10, 10, 11, 12, 13, 14, 15, 15, 16, 15, 14, 13, 12, 11, 11, 10, 10, 10, 10, 10, 11};
+        int[]    parisProb   = {65, 70, 72, 70, 65, 55, 40, 30, 25, 20, 20, 25, 30, 35, 40, 50, 60, 65, 68, 70, 68, 65, 60, 58};
+        double[] londonTemps = {9,  8,  8,  7,  7,  8,  9,  10, 11, 11, 11, 11, 10, 10, 9,  9,  9,  8,  8,  8,  8,  8,  8,  9 };
+        int[]    londonProb  = {80, 82, 85, 85, 82, 78, 72, 65, 55, 50, 50, 52, 55, 60, 65, 70, 75, 78, 80, 80, 78, 75, 72, 70};
+
+        for (int i = 0; i < 24; i++) {
+            LocalDateTime t = base.plusHours(i);
+            list.add(buildHoraire(tunis,  t, tunisTemps[i],  tunisProb[i],  tunisProb[i]  >= 50 ? ConditionMeteo.PLUIE : ConditionMeteo.ENSOLEILLE));
+            list.add(buildHoraire(paris,  t, parisTemps[i],  parisProb[i],  parisProb[i]  >= 50 ? ConditionMeteo.PLUIE : ConditionMeteo.ENSOLEILLE));
+            list.add(buildHoraire(london, t, londonTemps[i], londonProb[i], londonProb[i] >= 50 ? ConditionMeteo.PLUIE : ConditionMeteo.ENSOLEILLE));
+        }
+        // Use upsert-style: only save if not already there
+        list.forEach(h -> {
+            if (!horaireRepo.existsByVilleIdAndDateHeure(h.getVilleId(), h.getDateHeure())) {
+                horaireRepo.save(h);
+            }
+        });
     }
 
     private PrevisionHoraire buildHoraire(String villeId, LocalDateTime dateHeure,
