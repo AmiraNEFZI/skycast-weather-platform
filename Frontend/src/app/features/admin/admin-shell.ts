@@ -24,6 +24,6 @@ export class AdminShell {
   protected readonly sections = [
     { path: 'catalogue', label: 'Catalogue' }, { path: 'meteo', label: 'Météo et avis' },
     { path: 'previsions', label: 'Prévisions' }, { path: 'comptes', label: 'Comptes' },
-    { path: 'air-et-uv', label: 'Air et UV' },
+    { path: 'air-et-uv', label: 'Air et UV' }, { path: 'irrigation', label: 'Irrigation' },
   ];
 }
