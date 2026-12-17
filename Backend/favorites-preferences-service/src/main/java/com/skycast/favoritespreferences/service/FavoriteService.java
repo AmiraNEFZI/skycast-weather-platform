@@ -2,6 +2,7 @@ package com.skycast.favoritespreferences.service;
 
 import com.skycast.favoritespreferences.dto.FavoriteDTO;
 import com.skycast.favoritespreferences.entity.Favorite;
+import com.skycast.favoritespreferences.event.FavoriteAddedEvent;
 import com.skycast.favoritespreferences.exception.FavoriteAlreadyExistsException;
 import com.skycast.favoritespreferences.exception.FavoriteLimitExceededException;
 import com.skycast.favoritespreferences.exception.FavoriteNotFoundException;
@@ -9,9 +10,11 @@ import com.skycast.favoritespreferences.producer.FavoriteProducer;
 import com.skycast.favoritespreferences.repository.FavoriteRepository;
 import com.skycast.favoritespreferences.security.JwtUtil;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -26,6 +29,9 @@ public class FavoriteService {
     private final JwtUtil jwtUtil;
     private final LocationService locationService;
     private final FavoriteProducer favoriteProducer;
+
+    @Value("${ms1.location-service.validation-enabled:true}")
+    private boolean validateCityWithMs1;
     
     /**
      * Get all favorites for current user, ordered by position
@@ -63,8 +69,10 @@ public class FavoriteService {
                 "Favorite already exists for this city (userId: " + userId + ", cityId: " + dto.getCityId() + ")");
         }
         
-        // Validate cityId with MS1
-        locationService.validateCity(dto.getCityId());
+        // Validate cityId with MS1 (desactivable tant que MS1 n'existe pas)
+        if (validateCityWithMs1) {
+            locationService.validateCity(dto.getCityId());
+        }
         
         // Check max favorites limit
         long count = favoriteRepository.countByUserId(userId);
@@ -92,10 +100,16 @@ public class FavoriteService {
         favorite.prePersist();
         Favorite saved = favoriteRepository.save(favorite);
 
-        // Publication asynchrone dans RabbitMQ
-        String message = "Nouvelle ville favorite ajoutée : " + saved.getCityName()
-            + " (" + saved.getCountry() + ") par l'utilisateur " + userId;
-        favoriteProducer.sendNotification(message);
+        // PRODUCER : publication asynchrone de l'evenement "favorite.added".
+        // MS4 n'attend pas MS5 : la reponse HTTP est renvoyee tout de suite.
+        favoriteProducer.publishFavoriteAdded(FavoriteAddedEvent.builder()
+            .favoriteId(saved.getId())
+            .userId(userId)
+            .cityId(saved.getCityId())
+            .cityName(saved.getCityName())
+            .country(saved.getCountry())
+            .occurredAt(Instant.now())
+            .build());
 
         return toDTO(saved);
     }
@@ -197,8 +211,10 @@ public class FavoriteService {
                 "Favorite already exists for this city (userId: " + userId + ", cityId: " + dto.getCityId() + ")");
         }
         
-        // Validate cityId with MS1
-        locationService.validateCity(dto.getCityId());
+        // Validate cityId with MS1 (desactivable tant que MS1 n'existe pas)
+        if (validateCityWithMs1) {
+            locationService.validateCity(dto.getCityId());
+        }
         
         // Check max favorites limit
         long count = favoriteRepository.countByUserId(userId);
@@ -332,6 +348,8 @@ public class FavoriteService {
             .position(favorite.getPosition())
             .isDefault(favorite.getIsDefault())
             .createdAt(favorite.getCreatedAt())
+            .alertsEnabled(favorite.getAlertsEnabled())
+            .alertId(favorite.getAlertId())
             .build();
     }
 }

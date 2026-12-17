@@ -33,4 +33,8 @@ public class FavoriteDTO {
     
     private Boolean isDefault;
     private LocalDateTime createdAt;
+
+    // Lecture seule : mis a jour par l'evenement alert.created de MS5
+    private Boolean alertsEnabled;
+    private String alertId;
 }

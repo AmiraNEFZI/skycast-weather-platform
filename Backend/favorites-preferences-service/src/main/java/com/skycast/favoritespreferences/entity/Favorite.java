@@ -43,7 +43,13 @@ public class Favorite {
     private Boolean isDefault = false; // only one true per user
     
     private LocalDateTime createdAt;
-    
+
+    // Rempli de facon asynchrone quand MS5 publie "alert.created"
+    @Builder.Default
+    private Boolean alertsEnabled = false;
+
+    private String alertId; // reference logique vers l'alerte creee par MS5
+
     @org.springframework.data.mongodb.core.mapping.Field("_class")
     private String className = this.getClass().getName();
     
