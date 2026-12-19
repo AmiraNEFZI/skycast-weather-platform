@@ -259,6 +259,9 @@ Keycloak is added later, send the Bearer token for `/admin/**`.
 
 ## 6. Notes for consumers
 
+> Full hand-off document for MS2/MS3/MS4/MS5/MS7 (API + RabbitMQ + test steps, in French):
+> [`MS1_CONSUMER_CONTRACT.md`](MS1_CONSUMER_CONTRACT.md)
+
 - `id` is a `BIGINT` and is the reference MS4 stores as `locationId`.
 - `villeId` is a **stable String slug** (e.g. `sfax`) and is what MS2/MS3 should use.
 - A city can be renamed without changing its `villeId`.
