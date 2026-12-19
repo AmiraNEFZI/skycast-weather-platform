@@ -3,6 +3,7 @@ package com.ms1.ms1.config;
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.Queue;
+import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.annotation.EnableRabbit;
 import org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory;
@@ -17,43 +18,47 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * MS1 publishes city events and also consumes replies from the notification service (MS5).
- * Boot 4 does not auto-configure RabbitMQ here, so every piece is declared explicitly.
+ * SkyCast event architecture (RabbitMQ), MS1 side.
+ *
+ * <p>There is ONE topic exchange shared by every microservice: {@code skycast.events}.
+ * MS1 publishes {@code location.city.stored} and {@code location.deleted} there. Each service
+ * declares its own queue and binds it to the routing key it cares about; MS1 must never declare
+ * the queues of MS2/MS3/MS4/MS5/MS7.</p>
+ *
+ * <p>MS1 also consumes MS5's replies on its own queue {@code location.notifications}, bound to
+ * {@code skycast.events} with the routing key {@code notification.processed}.</p>
  */
 @Configuration
 @EnableRabbit
 public class RabbitMQConfig {
 
-    // MS1 -> MS5
-    public static final String LOCATION_EXCHANGE = "location.events";
+    /** The single exchange shared by all SkyCast microservices. */
+    public static final String EXCHANGE = "skycast.events";
+
+    // MS1 -> other services
     public static final String CITY_STORED_ROUTING_KEY = "location.city.stored";
     public static final String LOCATION_DELETED_ROUTING_KEY = "location.deleted";
 
     // MS5 -> MS1
-    public static final String NOTIFICATION_EXCHANGE = "notification.events";
     public static final String NOTIFICATION_PROCESSED_ROUTING_KEY = "notification.processed";
     public static final String LOCATION_NOTIFICATIONS_QUEUE = "location.notifications";
 
     @Bean
-    public TopicExchange locationExchange() {
-        return new TopicExchange(LOCATION_EXCHANGE, true, false);
-    }
-
-    @Bean
-    public TopicExchange notificationExchange() {
-        return new TopicExchange(NOTIFICATION_EXCHANGE, true, false);
+    public TopicExchange skycastExchange() {
+        // durable=true, autoDelete=false: identical declaration in every service.
+        return new TopicExchange(EXCHANGE, true, false);
     }
 
     /** Queue MS1 reads MS5's replies from. */
     @Bean
     public Queue locationNotificationsQueue() {
-        return new Queue(LOCATION_NOTIFICATIONS_QUEUE, true);
+        return QueueBuilder.durable(LOCATION_NOTIFICATIONS_QUEUE).build();
     }
 
     @Bean
-    public Binding locationNotificationsBinding(Queue locationNotificationsQueue, TopicExchange notificationExchange) {
+    public Binding locationNotificationsBinding(Queue locationNotificationsQueue, TopicExchange skycastExchange) {
         return BindingBuilder.bind(locationNotificationsQueue)
-                .to(notificationExchange)
+                .to(skycastExchange)
                 .with(NOTIFICATION_PROCESSED_ROUTING_KEY);
     }
 

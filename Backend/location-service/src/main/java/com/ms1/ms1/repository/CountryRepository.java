@@ -10,4 +10,12 @@ public interface CountryRepository extends JpaRepository<Country, Long> {
     Optional<Country> findByIsoCode(String isoCode);
 
     Optional<Country> findFirstByName(String name);
+
+    boolean existsByIsoCode(String isoCode);
+
+    boolean existsByIsoCodeAndIdNot(String isoCode, Long id);
+
+    boolean existsByNameIgnoreCase(String name);
+
+    boolean existsByNameIgnoreCaseAndIdNot(String name, Long id);
 }

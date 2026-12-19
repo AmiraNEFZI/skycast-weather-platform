@@ -10,6 +10,9 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.List;
+
+import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -41,5 +44,23 @@ class Ms1ApplicationTests {
     void searchWithTooShortNameReturnsBadRequest() throws Exception {
         mockMvc.perform(get("/cities").param("name", "a"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void nearbyWithOutOfRangeLatitudeReturnsBadRequest() throws Exception {
+        mockMvc.perform(get("/cities/nearby")
+                        .param("latitude", "91")
+                        .param("longitude", "10.18"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void nearbyWithValidCoordinatesReturnsOk() throws Exception {
+        when(cityService.findNearby(anyDouble(), anyDouble(), anyDouble())).thenReturn(List.of());
+
+        mockMvc.perform(get("/cities/nearby")
+                        .param("latitude", "36.8065")
+                        .param("longitude", "10.1815"))
+                .andExpect(status().isOk());
     }
 }

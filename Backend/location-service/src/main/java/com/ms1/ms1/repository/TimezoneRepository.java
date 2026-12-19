@@ -8,4 +8,12 @@ import java.util.Optional;
 public interface TimezoneRepository extends JpaRepository<Timezone, Long> {
 
     Optional<Timezone> findByIanaName(String ianaName);
+
+    boolean existsByIanaName(String ianaName);
+
+    boolean existsByIanaNameAndIdNot(String ianaName, Long id);
+
+    boolean existsByNameIgnoreCase(String name);
+
+    boolean existsByNameIgnoreCaseAndIdNot(String name, Long id);
 }

@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 /** Public city endpoints (user role). */
@@ -30,19 +31,27 @@ public class CityController {
         this.catalogSyncService = catalogSyncService;
     }
 
-    /** Searches Open-Meteo by name (always one result), stores it in PostgreSQL and returns it. */
+    /**
+     * Searches cities by name. Local catalogue matches are returned first; when the catalogue has
+     * no match, candidates are imported from Open-Meteo (up to 5) so the result has stable MS1 ids.
+     */
     @GetMapping
     public List<CityResponse> search(
             @RequestParam @NotBlank @Size(min = 2, max = 100) String name) {
-        return catalogSyncService.searchAndStore(name);
+        return catalogSyncService.search(name);
     }
 
     @GetMapping("/nearby")
     public List<NearbyCityResponse> nearby(
-            @RequestParam @NotNull @DecimalMin("-90") @DecimalMax("90") Double latitude,
-            @RequestParam @NotNull @DecimalMin("-180") @DecimalMax("180") Double longitude,
-            @RequestParam(defaultValue = "50") @DecimalMin("0.1") @DecimalMax("500") Double radius) {
-        return cityService.findNearby(latitude, longitude, radius);
+            @RequestParam @NotNull @DecimalMin("-90") @DecimalMax("90") BigDecimal latitude,
+            @RequestParam @NotNull @DecimalMin("-180") @DecimalMax("180") BigDecimal longitude,
+            @RequestParam(defaultValue = "50") @DecimalMin("0.1") @DecimalMax("500") BigDecimal radius) {
+        return cityService.findNearby(latitude.doubleValue(), longitude.doubleValue(), radius.doubleValue());
+    }
+
+    @GetMapping("/by-ville/{villeId}")
+    public CityResponse getByVilleId(@PathVariable String villeId) {
+        return cityService.getByVilleId(villeId);
     }
 
     @GetMapping("/{cityId}")

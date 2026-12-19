@@ -26,6 +26,13 @@ public class City {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /**
+     * Stable String identifier used by MS2/MS3 (for example {@code sfax}).
+     * It is generated from the name and never changes when the city is renamed.
+     */
+    @Column(name = "ville_id", nullable = false, unique = true, length = 120)
+    private String villeId;
+
     @Column(name = "name", nullable = false, length = 150)
     private String name;
 
@@ -51,16 +58,19 @@ public class City {
     }
 
     public City(String name, BigDecimal latitude, BigDecimal longitude,
-                Country country, Timezone timezone, Long openMeteoId) {
+                Country country, Timezone timezone, Long openMeteoId, String villeId) {
         this.name = name;
         this.latitude = latitude;
         this.longitude = longitude;
         this.country = country;
         this.timezone = timezone;
         this.openMeteoId = openMeteoId;
+        this.villeId = villeId;
     }
 
     public Long getId() { return id; }
+    public String getVilleId() { return villeId; }
+    public void setVilleId(String villeId) { this.villeId = villeId; }
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }
     public BigDecimal getLatitude() { return latitude; }

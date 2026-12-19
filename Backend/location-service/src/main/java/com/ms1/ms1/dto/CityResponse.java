@@ -4,23 +4,40 @@ import com.ms1.ms1.model.City;
 
 import java.math.BigDecimal;
 
-/** Public contract for a city (see the MS1 documentation, section 6). */
+/**
+ * Public contract for a city (see the MS1 documentation, section 6).
+ *
+ * <p>{@code id} is the BIGINT id stored by MS4 as {@code locationId}. {@code villeId} is the
+ * stable String identifier used by MS2/MS3 (for example {@code "sfax"}).</p>
+ */
 public record CityResponse(
         Long id,
+        String villeId,
         String name,
         BigDecimal latitude,
         BigDecimal longitude,
         Long countryId,
-        Long timezoneId
+        String countryCode,
+        String country,
+        Long timezoneId,
+        String timezone,
+        Long openMeteoId
 ) {
     public static CityResponse from(City city) {
+        var country = city.getCountry();
+        var timezone = city.getTimezone();
         return new CityResponse(
                 city.getId(),
+                city.getVilleId(),
                 city.getName(),
                 city.getLatitude(),
                 city.getLongitude(),
-                city.getCountry().getId(),
-                city.getTimezone().getId()
+                country.getId(),
+                country.getIsoCode(),
+                country.getName(),
+                timezone.getId(),
+                timezone.getIanaName(),
+                city.getOpenMeteoId()
         );
     }
 }
