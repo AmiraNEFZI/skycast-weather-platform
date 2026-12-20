@@ -2,6 +2,8 @@ import { computed, inject, Injectable, InjectionToken, Signal, signal } from '@a
 import { Observable, Subject } from 'rxjs';
 import { DemoStorage } from '../demo/demo-storage';
 import { demoAccounts } from '../demo/demo-fixtures';
+import { AUTH_MODE } from '../config/api-config';
+import { KeycloakSessionProvider } from '../auth/keycloak-session';
 
 export type Session =
   | { readonly role: 'visitor' }
@@ -9,7 +11,7 @@ export type Session =
 
 export type PrivateRole = 'user' | 'admin';
 
-interface SessionProvider {
+export interface SessionProvider {
   readonly current: Signal<Session>;
   /** Emits synchronously after the active identity changes. */
   readonly changes: Observable<void>;
@@ -51,5 +53,5 @@ export class MockSessionProvider implements SessionProvider {
 
 export const SESSION = new InjectionToken<SessionProvider>('Session SkyCast', {
   providedIn: 'root',
-  factory: () => inject(MockSessionProvider),
+  factory: () => AUTH_MODE === 'keycloak' ? inject(KeycloakSessionProvider) : inject(MockSessionProvider),
 });

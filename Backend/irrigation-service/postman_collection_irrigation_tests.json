@@ -1,0 +1,555 @@
+{
+  "info": {
+    "name": "irrigation-service tests",
+    "_postman_id": "irrig-tests-2024",
+    "description": "Tests complets pour MS2 irrigation-service avec vérifications strictes",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "T1 - Créer parcelle",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 201\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "",
+              "pm.test(\"Parcelle créée avec RU calculée\", function () {",
+              "    var jsonData = pm.response.json();",
+              "    pm.expect(jsonData.id).to.exist;",
+              "    pm.expect(jsonData.reserveUtileMm).to.equal(42.0);",
+              "    pm.expect(jsonData.seuilMm).to.equal(21.0);",
+              "    pm.expect(jsonData.statut).to.equal(\"ACTIVE\");",
+              "    pm.environment.set(\"parcelle_id\", jsonData.id);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "X-User-Id", "value": "{{user_id}}"},
+          {"key": "Content-Type", "value": "application/json"}
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nom\": \"Parcelle Test Tomate\",\n  \"villeId\": \"{{ville_id}}\",\n  \"latitude\": 36.8065,\n  \"longitude\": 10.1815,\n  \"cultureId\": 1,\n  \"surfaceHa\": 0.5,\n  \"dateSemis\": \"2024-11-25\",\n  \"typeSol\": \"SABLEUX\",\n  \"modeIrrigation\": \"GOUTTE\",\n  \"debitPompeM3h\": 30.0\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/irrigation/parcelles",
+          "host": ["{{base_url}}"],
+          "path": ["api", "irrigation", "parcelles"]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "T2 - Calculer bilan (rattrapage)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Au moins 15 bilans créés\", function () {",
+              "    var jsonData = pm.response.json();",
+              "    pm.expect(jsonData.length).to.be.at.least(15);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "X-User-Id", "value": "{{user_id}}"}
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/irrigation/parcelles/{{parcelle_id}}/bilans/calculer",
+          "host": ["{{base_url}}"],
+          "path": ["api", "irrigation", "parcelles", "{{parcelle_id}}", "bilans", "calculer"]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "T2b - Re-calculer (idempotence)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Liste vide (déjà calculé)\", function () {",
+              "    var jsonData = pm.response.json();",
+              "    pm.expect(jsonData.length).to.equal(0);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "X-User-Id", "value": "{{user_id}}"}
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/irrigation/parcelles/{{parcelle_id}}/bilans/calculer",
+          "host": ["{{base_url}}"],
+          "path": ["api", "irrigation", "parcelles", "{{parcelle_id}}", "bilans", "calculer"]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "T3a - Dernier bilan",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Bilan avec réserve\", function () {",
+              "    var bilan = pm.response.json();",
+              "    pm.expect(bilan.reserveMm).to.be.above(0);",
+              "    console.log(\"Réserve: \" + bilan.reserveMm + \" mm\");",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {"key": "X-User-Id", "value": "{{user_id}}"}
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/irrigation/parcelles/{{parcelle_id}}/bilans/dernier",
+          "host": ["{{base_url}}"],
+          "path": ["api", "irrigation", "parcelles", "{{parcelle_id}}", "bilans", "dernier"]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "T3b - Rapport campagne",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Rapport complet\", function () {",
+              "    var rapport = pm.response.json();",
+              "    pm.expect(rapport.nbJoursBilan).to.be.at.least(15);",
+              "    console.log(\"ETc total: \" + rapport.totalEtcMm);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {"key": "X-User-Id", "value": "{{user_id}}"}
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/irrigation/parcelles/{{parcelle_id}}/rapport",
+          "host": ["{{base_url}}"],
+          "path": ["api", "irrigation", "parcelles", "{{parcelle_id}}", "rapport"]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "T4 - Déclarer irrigation",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 201\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "",
+              "pm.test(\"Calculs automatiques\", function () {",
+              "    var irrig = pm.response.json();",
+              "    pm.expect(irrig.volumeM3).to.equal(60.0);",
+              "    pm.expect(irrig.quantiteMm).to.be.closeTo(10.8, 0.1);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "X-User-Id", "value": "{{user_id}}"},
+          {"key": "Content-Type", "value": "application/json"}
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"dateIrrigation\": \"2024-12-15\",\n  \"dureeH\": 2.0\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/irrigation/parcelles/{{parcelle_id}}/irrigations",
+          "host": ["{{base_url}}"],
+          "path": ["api", "irrigation", "parcelles", "{{parcelle_id}}", "irrigations"]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "T5 - Décision (STRICT prevision=INDISPONIBLE)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"prevision doit être INDISPONIBLE (STRICT)\", function () {",
+              "    var decision = pm.response.json();",
+              "    pm.expect(decision.prevision).to.equal(\"INDISPONIBLE\");",
+              "    console.log(\"Décision: \" + decision.decision);",
+              "    console.log(\"Prévision: \" + decision.prevision);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {"key": "X-User-Id", "value": "{{user_id}}"}
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/irrigation/parcelles/{{parcelle_id}}/decision",
+          "host": ["{{base_url}}"],
+          "path": ["api", "irrigation", "parcelles", "{{parcelle_id}}", "decision"]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "T6 - Créer restriction [ADMIN]",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 201\", function () {",
+              "    pm.response.to.have.status(201);",
+              "});",
+              "",
+              "pm.test(\"Restriction créée\", function () {",
+              "    var r = pm.response.json();",
+              "    pm.expect(r.statut).to.equal(\"ACTIVE\");",
+              "    pm.environment.set(\"restriction_id\", r.id);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "X-User-Id", "value": "{{user_id}}"},
+          {"key": "X-User-Role", "value": "ADMIN"},
+          {"key": "Content-Type", "value": "application/json"}
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"villeId\": \"{{ville_id}}\",\n  \"dateDebut\": \"2024-12-14\",\n  \"dateFin\": \"2024-12-20\",\n  \"motif\": \"Sécheresse exceptionnelle\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/irrigation/restrictions",
+          "host": ["{{base_url}}"],
+          "path": ["api", "irrigation", "restrictions"]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "T6b - Vérifier restriction active",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Restriction active trouvée\", function () {",
+              "    var r = pm.response.json();",
+              "    pm.expect(r.length).to.be.at.least(1);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {"key": "X-User-Id", "value": "{{user_id}}"}
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/irrigation/restrictions/actives?villeId={{ville_id}}",
+          "host": ["{{base_url}}"],
+          "path": ["api", "irrigation", "restrictions", "actives"],
+          "query": [{"key": "villeId", "value": "{{ville_id}}"}]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "T6c - Décision maintenant RESTREINT",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Décision RESTREINT\", function () {",
+              "    var decision = pm.response.json();",
+              "    pm.expect(decision.decision).to.equal(\"RESTREINT\");",
+              "    pm.expect(decision.restriction).to.exist;",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {"key": "X-User-Id", "value": "{{user_id}}"}
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/irrigation/parcelles/{{parcelle_id}}/decision",
+          "host": ["{{base_url}}"],
+          "path": ["api", "irrigation", "parcelles", "{{parcelle_id}}", "decision"]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "T7 - Stats admin [ADMIN]",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Stats disponibles\", function () {",
+              "    var stats = pm.response.json();",
+              "    pm.expect(stats.parcellesActives).to.be.at.least(1);",
+              "    console.log(\"Parcelles actives: \" + stats.parcellesActives);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {"key": "X-User-Id", "value": "{{user_id}}"},
+          {"key": "X-User-Role", "value": "ADMIN"}
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/irrigation/admin/stats",
+          "host": ["{{base_url}}"],
+          "path": ["api", "irrigation", "admin", "stats"]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "T8 - GET parcelle autre user (403/404)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 403 or 404\", function () {",
+              "    pm.expect([403, 404]).to.include(pm.response.code);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [
+          {"key": "X-User-Id", "value": "autre-user"}
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/irrigation/parcelles/{{parcelle_id}}",
+          "host": ["{{base_url}}"],
+          "path": ["api", "irrigation", "parcelles", "{{parcelle_id}}"]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "T9 - POST restriction USER (403)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 403\", function () {",
+              "    pm.response.to.have.status(403);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "X-User-Id", "value": "{{user_id}}"},
+          {"key": "X-User-Role", "value": "USER"},
+          {"key": "Content-Type", "value": "application/json"}
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"villeId\": \"test\",\n  \"dateDebut\": \"2024-12-20\",\n  \"dateFin\": \"2024-12-25\",\n  \"motif\": \"Test\"\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/irrigation/restrictions",
+          "host": ["{{base_url}}"],
+          "path": ["api", "irrigation", "restrictions"]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "T10 - POST parcelle surface négative (400)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 400\", function () {",
+              "    pm.response.to.have.status(400);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {"key": "X-User-Id", "value": "{{user_id}}"},
+          {"key": "Content-Type", "value": "application/json"}
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"nom\": \"Test Invalid\",\n  \"villeId\": \"test\",\n  \"latitude\": 36.8,\n  \"longitude\": 10.2,\n  \"cultureId\": 1,\n  \"surfaceHa\": -1,\n  \"dateSemis\": \"2024-12-01\",\n  \"typeSol\": \"SABLEUX\",\n  \"modeIrrigation\": \"GOUTTE\",\n  \"debitPompeM3h\": 30.0\n}"
+        },
+        "url": {
+          "raw": "{{base_url}}/api/irrigation/parcelles",
+          "host": ["{{base_url}}"],
+          "path": ["api", "irrigation", "parcelles"]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "T11a - DELETE restriction (nettoyage)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 204\", function () {",
+              "    pm.response.to.have.status(204);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {"key": "X-User-Id", "value": "{{user_id}}"},
+          {"key": "X-User-Role", "value": "ADMIN"}
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/irrigation/restrictions/{{restriction_id}}",
+          "host": ["{{base_url}}"],
+          "path": ["api", "irrigation", "restrictions", "{{restriction_id}}"]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "T11b - DELETE parcelle (nettoyage)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test(\"Status code is 204\", function () {",
+              "    pm.response.to.have.status(204);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {"key": "X-User-Id", "value": "{{user_id}}"}
+        ],
+        "url": {
+          "raw": "{{base_url}}/api/irrigation/parcelles/{{parcelle_id}}",
+          "host": ["{{base_url}}"],
+          "path": ["api", "irrigation", "parcelles", "{{parcelle_id}}"]
+        }
+      },
+      "response": []
+    }
+  ]
+}
