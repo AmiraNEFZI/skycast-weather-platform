@@ -27,11 +27,6 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .pathMatchers("/eureka/**", "/actuator/health/**").permitAll()
                         .pathMatchers(HttpMethod.GET, "/api/irrigation/cultures", "/api/irrigation/cultures/**").permitAll()
-                        // MS1 public catalogue/geocoding reads (admin routes stay authenticated below)
-                        .pathMatchers(HttpMethod.GET,
-                                "/cities", "/cities/**",
-                                "/locations/**",
-                                "/api/locations/**").permitAll()
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()))
                 .build();
