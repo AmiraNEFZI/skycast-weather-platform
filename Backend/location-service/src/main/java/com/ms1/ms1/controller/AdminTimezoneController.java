@@ -5,6 +5,7 @@ import com.ms1.ms1.dto.TimezoneResponse;
 import com.ms1.ms1.service.TimezoneService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -20,6 +21,7 @@ import java.util.List;
 /** Admin time zone catalogue (MS1 documentation, section 6). */
 @RestController
 @RequestMapping("/admin/timezones")
+@PreAuthorize("hasRole('ADMIN')")
 public class AdminTimezoneController {
 
     private final TimezoneService timezoneService;

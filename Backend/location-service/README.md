@@ -230,7 +230,8 @@ Published **after commit** (`@TransactionalEventListener(AFTER_COMMIT)`), built 
 
 1. Start RabbitMQ and MS1. In http://localhost:15672 → **Exchanges**, `skycast.events` (topic, durable) must exist.
 2. Create a test queue `test.ms1` and bind it to `skycast.events` with routing key `location.deleted`.
-3. Delete a city: `DELETE http://localhost:8081/admin/cities/{id}`.
+3. Delete a city with an admin Bearer token: `DELETE http://localhost:8081/admin/cities/{id}`
+   (`Authorization: Bearer <access_token>` from Keycloak, realm `SkyCast`, role `admin`).
 4. **Queues → test.ms1 → Get messages**: you should see
    `{"cityId":..,"villeId":"..","cityName":"..","occurredAt":".."}` with
    `content_type: application/json`.
@@ -252,8 +253,11 @@ spring.cloud.gateway.routes[1].predicates[0]=Path=/cities,/cities/**,/locations/
 `lb://ms1` uses Eureka: start the Eureka server (`Backend/eureka`), MS1 and the Gateway.
 Requests through the Gateway: `http://localhost:8085/cities?name=Sfax`,
 `http://localhost:8085/admin/cities`, `http://localhost:8085/locations/sfax`.
-The current Gateway has no authentication, so `/admin/**` is reachable without a token; if
-Keycloak is added later, send the Bearer token for `/admin/**`.
+The Gateway is secured with Keycloak (realm `SkyCast`, see `keycloak/DocsKeycloak/KEYCLOAK_SETUP.md`):
+
+- Public `GET`s (`/cities/**`, `/locations/**`, `/api/locations/**`) work without a token.
+- `/admin/**` requires a valid Bearer token with the `admin` role: no token gives **401**,
+  a `user` token gives **403**, an `admin` token gives **200/201/204**.
 
 ---
 
@@ -270,6 +274,25 @@ Keycloak is added later, send the Bearer token for `/admin/**`.
 
 ## 7. Security
 
-MS1 does not implement authentication: it is an internal service and trusts the platform entry point.
-The Gateway/Keycloak layer is responsible for requiring a valid token and for restricting
-`/admin/**` to the administrator role.
+MS1 is an OAuth2 **resource server** for the SkyCast Keycloak realm, like `irrigation-service`:
+
+- `config/KeycloakJwtConverter.java` maps Keycloak `realm_access.roles` / `resource_access.*.roles`
+  to `ROLE_USER` / `ROLE_ADMIN`.
+- `config/SecurityConfig.java` keeps catalogue reads public (`GET /cities/**`, `/locations/**`,
+  `/api/locations/**`, actuator health) and restricts `/admin/**` to `ROLE_ADMIN`
+  (also enforced with `@PreAuthorize("hasRole('ADMIN')")` on the admin controllers).
+- Admin controllers no longer need any custom header; the caller only sends the Bearer token.
+
+Environment overrides (defaults in `application.properties`, no secret needed):
+
+| Variable | Default |
+|---|---|
+| `KEYCLOAK_ISSUER_URI` | `http://localhost:8080/realms/SkyCast` |
+| `KEYCLOAK_JWK_SET_URI` | `http://localhost:8080/realms/SkyCast/protocol/openid-connect/certs` |
+
+Expected statuses: no token on `/admin/**` → **401**, valid `user` token → **403**, valid `admin`
+token → **200/201/204**. The Gateway enforces authentication too, but its defaults stay on
+`http://localhost:8080/realms/SkyCast`; set
+`SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI` and
+`SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI` only if your Keycloak runs elsewhere
+(for example during a local test).

@@ -63,6 +63,16 @@
 			<artifactId>spring-rabbit</artifactId>
 		</dependency>
 
+		<!-- Security: OAuth2 resource server validating Keycloak JWTs (realm SkyCast) -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
+		</dependency>
+
 		<!-- Service discovery (Eureka), same as the other SkyCast microservices -->
 		<dependency>
 			<groupId>org.springframework.cloud</groupId>
@@ -78,6 +88,11 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-data-jpa-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security-test</artifactId>
 			<scope>test</scope>
 		</dependency>
 	</dependencies>

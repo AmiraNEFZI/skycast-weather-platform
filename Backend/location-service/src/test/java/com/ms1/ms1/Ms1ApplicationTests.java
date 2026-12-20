@@ -1,5 +1,6 @@
 package com.ms1.ms1;
 
+import com.ms1.ms1.config.SecurityConfig;
 import com.ms1.ms1.controller.CityController;
 import com.ms1.ms1.exception.CityNotFoundException;
 import com.ms1.ms1.service.CatalogSyncService;
@@ -7,6 +8,7 @@ import com.ms1.ms1.service.CityService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -21,6 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Web-layer test: no PostgreSQL or Open-Meteo needed. Services are mocked.
  */
 @WebMvcTest(CityController.class)
+@Import(SecurityConfig.class)
 class Ms1ApplicationTests {
 
     @Autowired
