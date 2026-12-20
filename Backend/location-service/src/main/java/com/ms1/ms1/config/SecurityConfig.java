@@ -26,6 +26,9 @@ public class SecurityConfig {
             .csrf(csrf -> csrf.disable())
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
+                // MS2-backed enrichment needs a USER/ADMIN token (MS2 requires it; MS1 forwards it).
+                // Declared before the public GET /cities/** rule below.
+                .requestMatchers(HttpMethod.GET, "/cities/*/restrictions").hasAnyRole("USER", "ADMIN")
                 // Public reads: city catalogue, near-by search, geocoding and lookup aliases
                 .requestMatchers(HttpMethod.GET,
                     "/cities", "/cities/**",

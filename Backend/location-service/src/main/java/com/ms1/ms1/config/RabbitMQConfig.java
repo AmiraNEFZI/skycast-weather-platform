@@ -11,6 +11,7 @@ import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.amqp.support.converter.JacksonJavaTypeMapper;
 import org.springframework.amqp.support.converter.JacksonJsonMessageConverter;
 import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.beans.factory.annotation.Value;
@@ -65,7 +66,11 @@ public class RabbitMQConfig {
     /** Sends event payloads as JSON instead of Java-serialised bytes, so other services can read them. */
     @Bean
     public MessageConverter jsonMessageConverter() {
-        return new JacksonJsonMessageConverter();
+        var converter = new JacksonJsonMessageConverter();
+        // Contract rule 5: always deserialize with MS1's own DTO type, never the sender's Java class name.
+        converter.setTypePrecedence(JacksonJavaTypeMapper.TypePrecedence.INFERRED);
+        converter.setAlwaysConvertToInferredType(true);
+        return converter;
     }
 
     /**
@@ -98,9 +103,14 @@ public class RabbitMQConfig {
 
     /** Needed so that @RabbitListener methods can run. */
     @Bean
-    public SimpleRabbitListenerContainerFactory rabbitListenerContainerFactory(ConnectionFactory connectionFactory) {
+    public SimpleRabbitListenerContainerFactory rabbitListenerContainerFactory(
+            ConnectionFactory connectionFactory, MessageConverter jsonMessageConverter) {
         var factory = new SimpleRabbitListenerContainerFactory();
         factory.setConnectionFactory(connectionFactory);
+        factory.setMessageConverter(jsonMessageConverter);
+        // Contract rule 6: reject invalid messages without requeue. Set explicitly because this
+        // custom factory replaces Spring Boot's auto-configured listener container factory.
+        factory.setDefaultRequeueRejected(false);
         return factory;
     }
 }

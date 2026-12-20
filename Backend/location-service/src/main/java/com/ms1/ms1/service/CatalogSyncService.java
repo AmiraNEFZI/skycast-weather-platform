@@ -14,6 +14,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -92,9 +93,10 @@ public class CatalogSyncService {
         City saved = cityRepository.save(city);
         eventPublisher.publishEvent(new CityStoredEvent(
                 saved.getId(),
-                saved.getVilleId(),
-                saved.getOpenMeteoId(),
+                String.valueOf(saved.getId()),
                 saved.getName(),
+                Instant.now(),
+                saved.getOpenMeteoId(),
                 country.getIsoCode(),
                 timezone.getIanaName(),
                 saved.getLatitude(),

@@ -5,14 +5,17 @@ import com.ms1.ms1.controller.AdminCityController;
 import com.ms1.ms1.controller.AdminCountryController;
 import com.ms1.ms1.controller.AdminTimezoneController;
 import com.ms1.ms1.controller.CityController;
+import com.ms1.ms1.controller.CityRestrictionController;
 import com.ms1.ms1.controller.LocationLookupController;
 import com.ms1.ms1.dto.CityRequest;
 import com.ms1.ms1.dto.CityResponse;
 import com.ms1.ms1.dto.PageResponse;
+import com.ms1.ms1.dto.RestrictionResponse;
 import com.ms1.ms1.service.CatalogSyncService;
 import com.ms1.ms1.service.CityService;
 import com.ms1.ms1.service.CityValidationService;
 import com.ms1.ms1.service.CountryService;
+import com.ms1.ms1.service.IrrigationService;
 import com.ms1.ms1.service.TimezoneService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +28,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -47,6 +51,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @WebMvcTest({
         CityController.class,
+        CityRestrictionController.class,
         LocationLookupController.class,
         AdminCityController.class,
         AdminCountryController.class,
@@ -72,6 +77,9 @@ class SecurityAccessTest {
 
     @MockitoBean
     private TimezoneService timezoneService;
+
+    @MockitoBean
+    private IrrigationService irrigationService;
 
     private static CityResponse sfax() {
         return new CityResponse(6L, "sfax", "Sfax",
@@ -103,7 +111,11 @@ class SecurityAccessTest {
 
         mockMvc.perform(get("/cities/6"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.villeId").value("sfax"));
+                .andExpect(jsonPath("$.id").value(6))
+                .andExpect(jsonPath("$.villeId").value("sfax"))
+                .andExpect(jsonPath("$.name").value("Sfax"))
+                .andExpect(jsonPath("$.cityId").doesNotExist())
+                .andExpect(jsonPath("$.slug").doesNotExist());
     }
 
     @Test
@@ -114,6 +126,36 @@ class SecurityAccessTest {
         mockMvc.perform(get("/cities/nearby")
                         .param("latitude", "34.74")
                         .param("longitude", "10.76"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void cityRestrictionsWithoutTokenReturns401() throws Exception {
+        mockMvc.perform(get("/cities/6/restrictions"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void cityRestrictionsWithUserRoleReturns200() throws Exception {
+        when(irrigationService.findActiveRestrictions(6L)).thenReturn(List.of(
+                new RestrictionResponse(5L, "6",
+                        LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31),
+                        "Secheresse", "admin-user", "ACTIVE")));
+
+        mockMvc.perform(get("/cities/6/restrictions")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_USER"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(5))
+                .andExpect(jsonPath("$[0].villeId").value("6"))
+                .andExpect(jsonPath("$[0].statut").value("ACTIVE"));
+    }
+
+    @Test
+    void cityRestrictionsWithAdminRoleReturns200() throws Exception {
+        when(irrigationService.findActiveRestrictions(6L)).thenReturn(List.of());
+
+        mockMvc.perform(get("/cities/6/restrictions")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"))))
                 .andExpect(status().isOk());
     }
 

@@ -7,8 +7,9 @@ import java.math.BigDecimal;
 /**
  * Public contract for a city (see the MS1 documentation, section 6).
  *
- * <p>{@code id} is the BIGINT id stored by MS4 as {@code locationId}. {@code villeId} is the
- * stable String identifier used by MS2/MS3 (for example {@code "sfax"}).</p>
+ * <p>{@code id} is the BIGINT project city identifier (team contract §4) stored by MS4 as
+ * {@code locationId}. {@code villeId} is MS1's legacy stable slug kept for backward compatibility
+ * with existing REST clients (for example {@code "sfax"}).</p>
  */
 public record CityResponse(
         Long id,

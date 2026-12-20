@@ -41,4 +41,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY,
                 "The geocoding provider is currently unavailable. Please try again later.");
     }
+
+    /** Remote microservice failures translated by MS1 (404/409/502/503 per team contract §5). */
+    @ExceptionHandler(RemoteServiceException.class)
+    public ProblemDetail handleRemoteService(RemoteServiceException ex) {
+        return ProblemDetail.forStatusAndDetail(ex.getStatus(), ex.getMessage());
+    }
 }

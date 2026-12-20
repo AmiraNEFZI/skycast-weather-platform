@@ -130,7 +130,7 @@ public class CityService {
         City city = cityRepository.findById(cityId)
                 .orElseThrow(() -> new CityNotFoundException(cityId));
 
-        String villeId = city.getVilleId() != null ? city.getVilleId() : String.valueOf(city.getId());
+        String villeId = String.valueOf(city.getId());
         LocationDeletedEvent event = new LocationDeletedEvent(
                 city.getId(), villeId, city.getName(), Instant.now());
 
@@ -191,9 +191,10 @@ public class CityService {
     private void publishStored(City city) {
         eventPublisher.publishEvent(new CityStoredEvent(
                 city.getId(),
-                city.getVilleId(),
-                city.getOpenMeteoId(),
+                String.valueOf(city.getId()),
                 city.getName(),
+                Instant.now(),
+                city.getOpenMeteoId(),
                 city.getCountry().getIsoCode(),
                 city.getTimezone().getIanaName(),
                 city.getLatitude(),

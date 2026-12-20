@@ -25,7 +25,8 @@ class CityEventPublisherTest {
     private final CityEventPublisher publisher = new CityEventPublisher(rabbitTemplate);
 
     private final CityStoredEvent storedEvent = new CityStoredEvent(
-            1L, "paris", 2988507L, "Paris", "FR", "Europe/Paris",
+            1L, "1", "Paris", Instant.parse("2026-12-19T10:15:30Z"),
+            2988507L, "FR", "Europe/Paris",
             new BigDecimal("48.85341"), new BigDecimal("2.34880"));
 
     @Test
@@ -38,7 +39,7 @@ class CityEventPublisherTest {
     @Test
     void publishesRichLocationDeletedPayload() {
         var deletedEvent = new LocationDeletedEvent(
-                7L, "sfax", "Sfax", Instant.parse("2026-12-19T10:15:30Z"));
+                7L, "7", "Sfax", Instant.parse("2026-12-19T10:15:30Z"));
 
         publisher.onLocationDeleted(deletedEvent);
 
@@ -54,9 +55,9 @@ class CityEventPublisherTest {
     }
 
     @Test
-    void locationDeletedPayloadIsJsonWithIsoInstant() {
+    void locationDeletedPayloadIsJsonWithIsoInstantAndNumericStringVilleId() {
         var event = new LocationDeletedEvent(
-                12L, "sfax", "Sfax", Instant.parse("2026-12-19T10:15:30Z"));
+                12L, "12", "Sfax", Instant.parse("2026-12-19T10:15:30Z"));
         var converter = new JacksonJsonMessageConverter();
 
         var message = converter.toMessage(event, new MessageProperties());
@@ -64,9 +65,26 @@ class CityEventPublisherTest {
 
         assertThat(body)
                 .contains("\"cityId\":12")
-                .contains("\"villeId\":\"sfax\"")
+                .contains("\"villeId\":\"12\"")
                 .contains("\"cityName\":\"Sfax\"")
                 .contains("\"occurredAt\":\"2026-12-19T10:15:30Z\"");
+        assertThat(message.getMessageProperties().getContentType()).isEqualTo("application/json");
+    }
+
+    @Test
+    void cityStoredPayloadCarriesContractFieldsAsJson() {
+        var converter = new JacksonJsonMessageConverter();
+
+        var message = converter.toMessage(storedEvent, new MessageProperties());
+        String body = new String(message.getBody(), StandardCharsets.UTF_8);
+
+        assertThat(body)
+                .contains("\"cityId\":1")
+                .contains("\"villeId\":\"1\"")
+                .contains("\"cityName\":\"Paris\"")
+                .contains("\"occurredAt\":\"2026-12-19T10:15:30Z\"")
+                .contains("\"name\":\"Paris\"")
+                .contains("\"openMeteoId\":2988507");
         assertThat(message.getMessageProperties().getContentType()).isEqualTo("application/json");
     }
 }
