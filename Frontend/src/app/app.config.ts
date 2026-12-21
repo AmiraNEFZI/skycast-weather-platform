@@ -1,14 +1,25 @@
-import { ApplicationConfig, inject, provideBrowserGlobalErrorListeners } from '@angular/core';
+import { ApplicationConfig, inject, provideAppInitializer, provideBrowserGlobalErrorListeners } from '@angular/core';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
 import { routes } from './app.routes';
 import { DEMO_CONFIG, LOCAL_DEMO_CONFIG } from './core/config/demo-config';
 import { PreferencesData } from './features/favorites/data/preferences';
 import { ACCOUNT_DEFAULT_CITY } from './features/locations/data/active-city-store';
+import { authInterceptor } from './core/auth/auth-interceptor';
+import { KeycloakService } from './core/auth/keycloak-service';
+import { AUTH_MODE } from './core/config/api-config';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideRouter(routes),
+    provideHttpClient(withInterceptors([authInterceptor])),
+    provideAppInitializer(() => {
+      if (AUTH_MODE === 'keycloak') {
+        return inject(KeycloakService).init();
+      }
+      return Promise.resolve();
+    }),
     { provide: DEMO_CONFIG, useValue: LOCAL_DEMO_CONFIG },
     { provide: ACCOUNT_DEFAULT_CITY, useFactory: () => inject(PreferencesData).defaultCity },
   ],

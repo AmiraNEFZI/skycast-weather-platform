@@ -85,7 +85,7 @@ export interface AdminTableConfig {
       </app-content-state>
     </section>
     <app-modal #editor [label]="draft()?.row ? config().editLabel ?? config().title : config().createLabel ?? config().title"
-      (closed)="draft.set(undefined)">
+      closeLabel="" (closed)="draft.set(undefined)">
       @if (draft(); as editing) {
         <form class="profile-form" [formGroup]="editing.form" (ngSubmit)="save(editor, editing.row)">
           @for (field of config().fields; track field.key) {
@@ -111,7 +111,7 @@ export interface AdminTableConfig {
       @if (pending(); as request) {
         <p>{{ request.message }}</p>
         <button class="button" type="button" [disabled]="write.busy()"
-          (click)="confirmation.close(); write.run(request.action.run(request.row))">Confirmer</button>
+          (click)="confirmation.close(); write.run(request.action.run(request.row), () => admin.refresh())">Confirmer</button>
       }
     </app-modal>
   `,
@@ -160,13 +160,20 @@ export class AdminTable {
   protected save(modal: Modal, row?: AdminRow): void {
     const form = this.draft()?.form;
     const save = this.config().save;
-    if (!form || form.invalid || !save) return;
-    this.write.run(save(form.getRawValue(), row), () => modal.close());
+    if (!form || form.invalid || !save || this.write.busy()) return;
+    
+    const request = save(form.getRawValue(), row);
+    this.write.run(request, () => {
+      modal.close();
+      this.admin.refresh();
+    });
   }
 
   protected apply(action: AdminAction, row: AdminRow, modal: Modal, trigger: HTMLElement): void {
+    if (this.write.busy()) return; // Anti double envoi
+    
     if (!action.confirmation) {
-      this.write.run(action.run(row));
+      this.write.run(action.run(row), () => this.admin.refresh());
       return;
     }
     this.pending.set({ action, row, message: action.confirmation(row) });

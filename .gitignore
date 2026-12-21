@@ -118,3 +118,6 @@ coverage/
 # Build artifacts
 dist/
 build/
+
+# Postman collections (local testing only, not shared)
+postman/

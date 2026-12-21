@@ -30,6 +30,9 @@
       <a routerLink="/air-et-uv" [queryParams]="activeCity.navigationParams()"
         routerLinkActive="active" [routerLinkActiveOptions]="routeMatch"
         ariaCurrentWhenActive="page" (click)="menuOpen.set(false)">Air et UV</a>
+      <a routerLink="/irrigation"
+        routerLinkActive="active" [routerLinkActiveOptions]="routeMatch"
+        ariaCurrentWhenActive="page" (click)="menuOpen.set(false)">Irrigation</a>
       <a routerLink="/alertes" [queryParams]="activeCity.navigationParams()"
         routerLinkActive="active" [routerLinkActiveOptions]="routeMatch"
         ariaCurrentWhenActive="page" (click)="menuOpen.set(false)">Alertes</a>

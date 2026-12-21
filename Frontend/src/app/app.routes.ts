@@ -32,6 +32,11 @@ export const routes: Routes = [
     title: 'Air et UV | SkyCast',
   },
   {
+    path: 'irrigation',
+    loadComponent: () => import('./features/irrigation/irrigation-page').then(({ IrrigationPage }) => IrrigationPage),
+    title: 'Irrigation | SkyCast',
+  },
+  {
     path: 'demonstration',
     loadComponent: () => import('./features/demo/demo-scenarios').then(({ DemoScenarios }) => DemoScenarios),
     title: 'Scénarios de démonstration | SkyCast',
@@ -48,6 +53,7 @@ export const routes: Routes = [
       { path: 'previsions', loadComponent: () => import('./features/admin/forecast-admin-page').then(({ ForecastAdminPage }) => ForecastAdminPage) },
       { path: 'comptes', loadComponent: () => import('./features/admin/accounts-admin-page').then(({ AccountsAdminPage }) => AccountsAdminPage) },
       { path: 'air-et-uv', loadComponent: () => import('./features/admin/air-admin-page').then(({ AirAdminPage }) => AirAdminPage) },
+      { path: 'irrigation', loadComponent: () => import('./features/irrigation/irrigation-admin-page').then(({ IrrigationAdminPage }) => IrrigationAdminPage) },
     ],
   },
   {
