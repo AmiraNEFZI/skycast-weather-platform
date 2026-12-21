@@ -73,6 +73,17 @@ public class AirQualityController {
         );
     }
 
+    @PostMapping("/sync/{villeId}")
+    public ResponseEntity<ReleveAirQualityUV> sync(
+            @PathVariable Integer villeId,
+            @RequestParam double latitude,
+            @RequestParam double longitude) {
+
+        return ResponseEntity.ok(
+                service.sync(villeId, latitude, longitude)
+        );
+    }
+
     @DeleteMapping("/releves/{villeId}/{timestamp}")
     public ResponseEntity<Void> deleteReleve(
             @PathVariable Integer villeId,
@@ -81,5 +92,17 @@ public class AirQualityController {
         service.deleteReleve(villeId, timestamp);
 
         return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/current/{villeId}/auto")
+    public ResponseEntity<ReleveAirQualityUV> getCurrentOrSync(
+            @PathVariable Integer villeId,
+            @RequestParam double latitude,
+            @RequestParam double longitude) {
+
+        return ResponseEntity.ok(
+                service.getCurrentOrSync(
+                        villeId, latitude, longitude)
+        );
     }
 }

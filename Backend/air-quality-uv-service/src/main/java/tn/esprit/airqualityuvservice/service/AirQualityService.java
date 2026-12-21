@@ -8,7 +8,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.web.client.RestClientException;
+import tn.esprit.airqualityuvservice.client.OpenMeteoClient;
+import tn.esprit.airqualityuvservice.client.dto.OpenMeteoResponse;
+import tn.esprit.airqualityuvservice.mapper.AirQualityMapper;
 import java.util.List;
 import java.util.Optional;
 
@@ -16,9 +20,20 @@ import java.util.Optional;
 public class AirQualityService {
 
     private final AirQualityRepository repository;
+    private final OpenMeteoClient openMeteoClient;
+    private final AirQualityMapper mapper;
 
-    public AirQualityService(AirQualityRepository repository) {
+    @Value("${air-quality.cache.ttl-minutes}")
+    private long cacheTtlMinutes;
+
+    public AirQualityService(
+            AirQualityRepository repository,
+            OpenMeteoClient openMeteoClient,
+            AirQualityMapper mapper) {
+
         this.repository = repository;
+        this.openMeteoClient = openMeteoClient;
+        this.mapper = mapper;
     }
 
     public Optional<ReleveAirQualityUV> getCurrent(Integer villeId) {
@@ -58,6 +73,58 @@ public class AirQualityService {
         }
     }
 
+    private boolean isFresh(ReleveAirQualityUV releve) {
+
+        Instant now = Instant.now();
+
+        Instant limite = now.minus(
+                cacheTtlMinutes, ChronoUnit.MINUTES);
+
+        return releve.getTimestamp() != null
+                && !releve.getTimestamp().isAfter(now)
+                && releve.getTimestamp().isAfter(limite);
+    }
+    public ReleveAirQualityUV getCurrentOrSync(
+            Integer villeId,
+            double latitude,
+            double longitude) {
+
+        validateVilleId(villeId);
+
+        Optional<ReleveAirQualityUV> dernierReleve =
+                repository.findLatestByVilleId(villeId);
+
+        // Cache HIT
+        if (dernierReleve.isPresent()
+                && isFresh(dernierReleve.get())) {
+
+            System.out.println("CACHE HIT");
+
+            return dernierReleve.get();
+        }
+
+        // Cache MISS ou expire
+        System.out.println("CACHE MISS - Synchronisation");
+
+        try {
+
+            return sync(villeId, latitude, longitude);
+
+        } catch (ResponseStatusException e) {
+
+            if (e.getStatusCode().value() == 503
+                    && dernierReleve.isPresent()) {
+
+                System.out.println(
+                        "FALLBACK - Retour du dernier releve disponible"
+                );
+
+                return dernierReleve.get();
+            }
+
+            throw e;
+        }
+    }
     public ReleveAirQualityUV createReleve(ReleveRequest request) {
 
         validateVilleId(request.getVilleId());
@@ -153,5 +220,53 @@ public class AirQualityService {
         }
 
         repository.delete(villeId, timestamp);
+    }
+
+    public ReleveAirQualityUV sync(
+            Integer villeId,
+            double latitude,
+            double longitude) {
+
+        validateVilleId(villeId);
+
+        if (!Double.isFinite(latitude)
+                || latitude < -90 || latitude > 90) {
+
+            throw new IllegalArgumentException(
+                    "Latitude invalide");
+        }
+
+        if (!Double.isFinite(longitude)
+                || longitude < -180 || longitude > 180) {
+
+            throw new IllegalArgumentException(
+                    "Longitude invalide");
+        }
+
+        // 1. Recuperer les donnees depuis Open-Meteo
+        OpenMeteoResponse response;
+
+        try {
+            response = openMeteoClient.getCurrentAirQuality(
+                    latitude, longitude);
+
+        } catch (RestClientException e) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Open-Meteo est temporairement indisponible",
+                    e
+            );
+        }
+
+        // 2. Transformer le DTO en modele metier
+        ReleveAirQualityUV releve =
+                mapper.fromOpenMeteo(villeId, response);
+
+        // 3. Enregistrer le releve dans InfluxDB
+        repository.save(releve);
+
+        // 4. Retourner le releve
+        return releve;
     }
 }
