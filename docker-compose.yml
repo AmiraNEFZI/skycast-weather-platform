@@ -1,0 +1,83 @@
+services:
+  # Keycloak pour authentification
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0.2
+    container_name: skycast-keycloak
+    command: start-dev
+    ports:
+      - "8080:8080"
+    environment:
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+      KC_HEALTH_ENABLED: true
+    networks:
+      - skycast-network
+
+  # Eureka Service Discovery
+  eureka:
+    build:
+      context: ./Backend/eureka
+      dockerfile: Dockerfile
+    container_name: skycast-eureka
+    ports:
+      - "8761:8761"
+    networks:
+      - skycast-network
+
+  # Forecast Service (Votre microservice)
+  forecast-service:
+    build:
+      context: ./Backend/forecast-service
+      dockerfile: Dockerfile
+    container_name: skycast-forecast-service
+    ports:
+      - "8033:8033"
+    environment:
+      SPRING_DATA_MONGODB_URI: mongodb://host.docker.internal:27017/forecast_db
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka:8761/eureka
+      SPRING_RABBITMQ_HOST: host.docker.internal
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://keycloak:8080/realms/SkyCast
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/SkyCast/protocol/openid-connect/certs
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - eureka
+      - keycloak
+    networks:
+      - skycast-network
+
+  # Gateway
+  gateway:
+    build:
+      context: ./Backend/Getway/Getway
+      dockerfile: Dockerfile
+    container_name: skycast-gateway
+    ports:
+      - "8085:8085"
+    environment:
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka:8761/eureka
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://keycloak:8080/realms/SkyCast
+      SKYCAST_SECURITY_ENABLED: false
+      SERVER_PORT: 8085
+    depends_on:
+      - eureka
+      - forecast-service
+    networks:
+      - skycast-network
+
+  # Frontend Angular
+  frontend:
+    build:
+      context: ./Frontend
+      dockerfile: Dockerfile
+    container_name: skycast-frontend
+    ports:
+      - "4200:80"
+    depends_on:
+      - gateway
+    networks:
+      - skycast-network
+
+networks:
+  skycast-network:
+    driver: bridge

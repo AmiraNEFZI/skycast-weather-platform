@@ -1,0 +1,116 @@
+package com.ms1.ms1.config;
+
+import org.springframework.amqp.core.Binding;
+import org.springframework.amqp.core.BindingBuilder;
+import org.springframework.amqp.core.Queue;
+import org.springframework.amqp.core.QueueBuilder;
+import org.springframework.amqp.core.TopicExchange;
+import org.springframework.amqp.rabbit.annotation.EnableRabbit;
+import org.springframework.amqp.rabbit.config.SimpleRabbitListenerContainerFactory;
+import org.springframework.amqp.rabbit.connection.CachingConnectionFactory;
+import org.springframework.amqp.rabbit.connection.ConnectionFactory;
+import org.springframework.amqp.rabbit.core.RabbitAdmin;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.amqp.support.converter.JacksonJavaTypeMapper;
+import org.springframework.amqp.support.converter.JacksonJsonMessageConverter;
+import org.springframework.amqp.support.converter.MessageConverter;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+/**
+ * SkyCast event architecture (RabbitMQ), MS1 side.
+ *
+ * <p>There is ONE topic exchange shared by every microservice: {@code skycast.events}.
+ * MS1 publishes {@code location.city.stored} and {@code location.deleted} there. Each service
+ * declares its own queue and binds it to the routing key it cares about; MS1 must never declare
+ * the queues of MS2/MS3/MS4/MS5/MS7.</p>
+ *
+ * <p>MS1 also consumes MS5's replies on its own queue {@code location.notifications}, bound to
+ * {@code skycast.events} with the routing key {@code notification.processed}.</p>
+ */
+@Configuration
+@EnableRabbit
+public class RabbitMQConfig {
+
+    /** The single exchange shared by all SkyCast microservices. */
+    public static final String EXCHANGE = "skycast.events";
+
+    // MS1 -> other services
+    public static final String CITY_STORED_ROUTING_KEY = "location.city.stored";
+    public static final String LOCATION_DELETED_ROUTING_KEY = "location.deleted";
+
+    // MS5 -> MS1
+    public static final String NOTIFICATION_PROCESSED_ROUTING_KEY = "notification.processed";
+    public static final String LOCATION_NOTIFICATIONS_QUEUE = "location.notifications";
+
+    @Bean
+    public TopicExchange skycastExchange() {
+        // durable=true, autoDelete=false: identical declaration in every service.
+        return new TopicExchange(EXCHANGE, true, false);
+    }
+
+    /** Queue MS1 reads MS5's replies from. */
+    @Bean
+    public Queue locationNotificationsQueue() {
+        return QueueBuilder.durable(LOCATION_NOTIFICATIONS_QUEUE).build();
+    }
+
+    @Bean
+    public Binding locationNotificationsBinding(Queue locationNotificationsQueue, TopicExchange skycastExchange) {
+        return BindingBuilder.bind(locationNotificationsQueue)
+                .to(skycastExchange)
+                .with(NOTIFICATION_PROCESSED_ROUTING_KEY);
+    }
+
+    /** Sends event payloads as JSON instead of Java-serialised bytes, so other services can read them. */
+    @Bean
+    public MessageConverter jsonMessageConverter() {
+        var converter = new JacksonJsonMessageConverter();
+        // Contract rule 5: always deserialize with MS1's own DTO type, never the sender's Java class name.
+        converter.setTypePrecedence(JacksonJavaTypeMapper.TypePrecedence.INFERRED);
+        converter.setAlwaysConvertToInferredType(true);
+        return converter;
+    }
+
+    /**
+     * Values come from the spring.rabbitmq.* properties, with defaults matching the local Docker container.
+     */
+    @Bean
+    public ConnectionFactory rabbitConnectionFactory(
+            @Value("${spring.rabbitmq.host:localhost}") String host,
+            @Value("${spring.rabbitmq.port:5672}") int port,
+            @Value("${spring.rabbitmq.username:guest}") String username,
+            @Value("${spring.rabbitmq.password:guest}") String password) {
+        var factory = new CachingConnectionFactory(host, port);
+        factory.setUsername(username);
+        factory.setPassword(password);
+        return factory;
+    }
+
+    /** Declares every exchange, queue and binding on the broker when the connection opens. */
+    @Bean
+    public RabbitAdmin rabbitAdmin(ConnectionFactory connectionFactory) {
+        return new RabbitAdmin(connectionFactory);
+    }
+
+    @Bean
+    public RabbitTemplate rabbitTemplate(ConnectionFactory connectionFactory, MessageConverter jsonMessageConverter) {
+        var template = new RabbitTemplate(connectionFactory);
+        template.setMessageConverter(jsonMessageConverter);
+        return template;
+    }
+
+    /** Needed so that @RabbitListener methods can run. */
+    @Bean
+    public SimpleRabbitListenerContainerFactory rabbitListenerContainerFactory(
+            ConnectionFactory connectionFactory, MessageConverter jsonMessageConverter) {
+        var factory = new SimpleRabbitListenerContainerFactory();
+        factory.setConnectionFactory(connectionFactory);
+        factory.setMessageConverter(jsonMessageConverter);
+        // Contract rule 6: reject invalid messages without requeue. Set explicitly because this
+        // custom factory replaces Spring Boot's auto-configured listener container factory.
+        factory.setDefaultRequeueRejected(false);
+        return factory;
+    }
+}

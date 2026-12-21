@@ -9,7 +9,7 @@
  * ⚠️ Ne commitez PAS ce changement : chaque développeur choisit son mode localement.
  */
 
-export const API_BASE_URL = 'http://localhost:8070';
+export const API_BASE_URL = 'http://localhost:8085';
 
 export const KEYCLOAK_CONFIG = {
   url: 'http://localhost:8080',
@@ -18,4 +18,4 @@ export const KEYCLOAK_CONFIG = {
 } as const;
 
 /** 'keycloak' = vraie authentification ; 'demo' = profils fictifs d'origine. */
-export const AUTH_MODE: 'demo' | 'keycloak' = 'keycloak';
+export const AUTH_MODE: 'demo' | 'keycloak' = 'demo';

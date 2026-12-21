@@ -90,7 +90,7 @@ export class ActivitiesData {
       if (id) owned(rows, id, owner);
       const text = title.trim();
       if (!text || text.length > 80 || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !activityTypes.some((item) => item === type)) {
-        throw new DemoConflict(422, 'Saisissez un titre, une date et un type d'activité valides.');
+        throw new DemoConflict(422, 'Saisissez un titre, une date et un type d\'activite valides.');
       }
       const future = (day: string, zone: string) => day >= localCalendarTime(this.now, zone).slice(0, 10);
       if (future(date, city.timezone) && rows.filter((row) =>
