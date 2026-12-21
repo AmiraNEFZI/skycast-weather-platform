@@ -34,7 +34,8 @@ public class EventTestController {
     public String testRestriction() {
         publisher.publierRestriction(
                 5L, 
-                "sfax", 
+                "sfax",
+                "Sfax",  // villeNom ajouté
                 LocalDate.now(), 
                 LocalDate.now().plusDays(30), 
                 "Sécheresse \"sévère\"", 
@@ -48,7 +49,8 @@ public class EventTestController {
         publisher.publierBilan(
                 12L, 
                 "demo-user", 
-                "tunis", 
+                "tunis",
+                "Tunis",  // villeNom ajouté
                 "Tomate", 
                 LocalDate.now().minusDays(1), 
                 1.4, 

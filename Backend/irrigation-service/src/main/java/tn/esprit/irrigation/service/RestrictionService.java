@@ -26,6 +26,7 @@ public class RestrictionService {
     private final RestrictionIrrigationRepository restrictionRepository;
     private final ParcelleRepository parcelleRepository;
     private final IrrigationEventPublisher eventPublisher;
+    private final VilleService villeService;
 
     public List<RestrictionResponse> listerAvecFiltre(String villeId, String statut) {
         List<RestrictionIrrigation> restrictions;
@@ -68,6 +69,9 @@ public class RestrictionService {
                     "La date de fin doit être postérieure ou égale à la date de début");
         }
 
+        // Résoudre la ville via MS1 (ou utiliser nom fourni si MS1 désactivé)
+        VilleInfo villeInfo = villeService.resoudre(req.villeId(), req.villeNom());
+
         // Utiliser un verrou pessimiste pour éviter les doublons en cas de requêtes simultanées
         synchronized (this) {
             // Vérifier qu'il n'existe pas déjà une restriction identique (même ville, mêmes dates)
@@ -87,15 +91,16 @@ public class RestrictionService {
             }
 
             RestrictionIrrigation restriction = new RestrictionIrrigation();
-            restriction.setVilleId(req.villeId());
+            restriction.setVilleId(villeInfo.villeId());
+            restriction.setVilleNom(villeInfo.nom());
             restriction.setDateDebut(req.dateDebut());
             restriction.setDateFin(req.dateFin());
             restriction.setMotif(req.motif());
             restriction.setCreePar(userId);
 
             RestrictionIrrigation saved = restrictionRepository.save(restriction);
-            log.info("Restriction créée avec succès : id={}, villeId={}, {} à {}", 
-                    saved.getId(), req.villeId(), req.dateDebut(), req.dateFin());
+            log.info("Restriction créée avec succès : id={}, villeId={}, villeNom={}, {} à {}", 
+                    saved.getId(), villeInfo.villeId(), villeInfo.nom(), req.dateDebut(), req.dateFin());
 
             // Publier événement : récupérer les userIds distincts des parcelles ACTIVE de cette ville
             List<String> userIds = parcelleRepository.findByVilleIdAndStatut(req.villeId(), StatutParcelle.ACTIVE)
@@ -105,7 +110,7 @@ public class RestrictionService {
                     .collect(Collectors.toList());
 
             eventPublisher.publierRestriction(
-                    saved.getId(), req.villeId(), req.dateDebut(), req.dateFin(), req.motif(), userIds
+                    saved.getId(), villeInfo.villeId(), villeInfo.nom(), req.dateDebut(), req.dateFin(), req.motif(), userIds
             );
 
             return toResponse(saved);
@@ -123,6 +128,9 @@ public class RestrictionService {
                     "La date de fin doit être postérieure ou égale à la date de début");
         }
 
+        // Résoudre la ville via MS1 (ou utiliser nom fourni si MS1 désactivé)
+        VilleInfo villeInfo = villeService.resoudre(req.villeId(), req.villeNom());
+
         // Vérifier qu'il n'existe pas déjà une autre restriction identique (exclure celle-ci)
         // Passer la valeur ORIGINALE (la requête JPQL fait le LOWER/TRIM)
         boolean doublonExiste = restrictionRepository.existsByVilleIdIgnoreCaseAndDateDebutAndDateFinAndIdNot(
@@ -134,13 +142,14 @@ public class RestrictionService {
                     "Une restriction identique existe déjà pour cette ville et cette période");
         }
 
-        restriction.setVilleId(req.villeId());
+        restriction.setVilleId(villeInfo.villeId());
+        restriction.setVilleNom(villeInfo.nom());
         restriction.setDateDebut(req.dateDebut());
         restriction.setDateFin(req.dateFin());
         restriction.setMotif(req.motif());
 
         RestrictionIrrigation saved = restrictionRepository.save(restriction);
-        log.info("Restriction {} modifiée", id);
+        log.info("Restriction {} modifiée : villeNom={}", id, villeInfo.nom());
         
         // Pas d'événement pour la modification
         return toResponse(saved);
@@ -166,7 +175,8 @@ public class RestrictionService {
                 r.getDateFin(),
                 r.getMotif(),
                 r.getCreePar(),
-                statut
+                statut,
+                r.getVilleNom()  // EN DERNIÈRE POSITION
         );
     }
 

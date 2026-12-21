@@ -48,11 +48,12 @@ public class IrrigationEventPublisher {
         publier(RK_RESERVE_LOW, payload);
     }
 
-    public void publierRestriction(Long restrictionId, String villeId, LocalDate dateDebut, LocalDate dateFin,
+    public void publierRestriction(Long restrictionId, String villeId, String villeNom, LocalDate dateDebut, LocalDate dateFin,
                                    String motif, List<String> userIds) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("restrictionId", restrictionId);
         payload.put("villeId", villeId);
+        payload.put("villeNom", villeNom);  // Ajouté pour MS5/MS7
         payload.put("dateDebut", dateDebut);
         payload.put("dateFin", dateFin);
         payload.put("motif", motif);
@@ -61,13 +62,14 @@ public class IrrigationEventPublisher {
         publier(RK_RESTRICTION, payload);
     }
 
-    public void publierBilan(Long parcelleId, String userId, String villeId, String culture, LocalDate date,
+    public void publierBilan(Long parcelleId, String userId, String villeId, String villeNom, String culture, LocalDate date,
                              double et0Mm, double pluieMm, double etcMm, double irrigationMm,
                              double reserveMm, int tauxRemplissage) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("parcelleId", parcelleId);
         payload.put("userId", userId);
         payload.put("villeId", villeId);
+        payload.put("villeNom", villeNom);  // Ajouté pour MS5/MS7
         payload.put("culture", culture);
         payload.put("date", date);
         payload.put("et0Mm", et0Mm);

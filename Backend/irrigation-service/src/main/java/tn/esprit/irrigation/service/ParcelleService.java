@@ -35,6 +35,7 @@ public class ParcelleService {
     private final BilanHydriqueRepository bilanHydriqueRepository;
     private final IrrigationRepository irrigationRepository;
     private final tn.esprit.irrigation.util.SecurityUtil securityUtil;
+    private final VilleService villeService;
 
     @Transactional
     public int terminerParVille(String villeId) {
@@ -57,12 +58,19 @@ public class ParcelleService {
                         "Culture introuvable : id=" + req.getCultureId()
                 ));
 
+        // Résoudre la ville via MS1 (ou utiliser nom fourni si MS1 désactivé)
+        VilleInfo villeInfo = villeService.resoudre(req.getVilleId(), req.getVilleNom());
+
         Parcelle parcelle = new Parcelle();
         parcelle.setUserId(userId);
         parcelle.setProprietaireNom(securityUtil.nomAffichage()); // Renseigner le nom depuis JWT
-        parcelle.setVilleId(req.getVilleId());
-        parcelle.setLatitude(req.getLatitude());
-        parcelle.setLongitude(req.getLongitude());
+        parcelle.setVilleId(villeInfo.villeId());
+        parcelle.setVilleNom(villeInfo.nom());
+        
+        // Utiliser les coordonnées de MS1 si disponibles (source de vérité), sinon celles de la requête
+        parcelle.setLatitude(villeInfo.latitude() != null ? villeInfo.latitude() : req.getLatitude());
+        parcelle.setLongitude(villeInfo.longitude() != null ? villeInfo.longitude() : req.getLongitude());
+        
         parcelle.setNom(req.getNom());
         parcelle.setSurfaceHa(req.getSurfaceHa());
         parcelle.setDateSemis(req.getDateSemis());
@@ -139,6 +147,9 @@ public class ParcelleService {
                         "Culture introuvable : id=" + req.getCultureId()
                 ));
 
+        // Résoudre la ville via MS1 (ou utiliser nom fourni si MS1 désactivé)
+        VilleInfo villeInfo = villeService.resoudre(req.getVilleId(), req.getVilleNom());
+
         // Recalculer RU si typeSol ou culture changent
         boolean recalculerRU = !parcelle.getTypeSol().equals(req.getTypeSol()) 
                 || !parcelle.getCulture().getId().equals(req.getCultureId());
@@ -152,9 +163,13 @@ public class ParcelleService {
             }
         }
 
-        parcelle.setVilleId(req.getVilleId());
-        parcelle.setLatitude(req.getLatitude());
-        parcelle.setLongitude(req.getLongitude());
+        parcelle.setVilleId(villeInfo.villeId());
+        parcelle.setVilleNom(villeInfo.nom());
+        
+        // Utiliser les coordonnées de MS1 si disponibles (source de vérité), sinon celles de la requête
+        parcelle.setLatitude(villeInfo.latitude() != null ? villeInfo.latitude() : req.getLatitude());
+        parcelle.setLongitude(villeInfo.longitude() != null ? villeInfo.longitude() : req.getLongitude());
+        
         parcelle.setNom(req.getNom());
         parcelle.setSurfaceHa(req.getSurfaceHa());
         parcelle.setDateSemis(req.getDateSemis());
@@ -224,7 +239,8 @@ public class ParcelleService {
                 dureeCycle,
                 dernierBilan,
                 p.getUserId(),
-                p.getProprietaireNom()
+                p.getProprietaireNom(),
+                p.getVilleNom()  // EN DERNIÈRE POSITION
         );
     }
 

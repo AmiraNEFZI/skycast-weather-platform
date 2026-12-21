@@ -285,7 +285,7 @@ public class BilanHydriqueService {
 
             // Publier événement bilan
             eventPublisher.publierBilan(
-                    p.getId(), p.getUserId(), p.getVilleId(), culture.getNom(), date,
+                    p.getId(), p.getUserId(), p.getVilleId(), p.getVilleNom(), culture.getNom(), date,
                     meteo.et0Mm(), meteo.pluieMm(), resultat.etcMm(), irrigationMm,
                     resultat.reserveMm(), resultat.tauxRemplissage()
             );

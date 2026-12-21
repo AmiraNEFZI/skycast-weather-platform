@@ -100,7 +100,8 @@ public class AdminParcelleService {
                 reserveMm,
                 tauxRemplissage,
                 dernierBilan,
-                p.getProprietaireNom()
+                p.getProprietaireNom(),
+                p.getVilleNom()  // EN DERNIÈRE POSITION
         );
     }
 }

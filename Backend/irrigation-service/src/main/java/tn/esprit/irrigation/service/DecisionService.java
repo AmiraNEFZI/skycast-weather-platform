@@ -80,7 +80,8 @@ public class DecisionService {
                     restriction.getDateFin(),
                     restriction.getMotif(),
                     restriction.getCreePar(),
-                    "ACTIVE"
+                    "ACTIVE",
+                    restriction.getVilleNom()  // villeNom ajouté
             );
             
             String message = "Irrigation interdite : " + restriction.getMotif() 

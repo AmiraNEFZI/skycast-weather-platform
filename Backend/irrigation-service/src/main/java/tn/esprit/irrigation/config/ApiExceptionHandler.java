@@ -1,5 +1,8 @@
 package tn.esprit.irrigation.config;
 
+import feign.FeignException;
+import feign.RetryableException;
+import feign.codec.DecodeException;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -162,6 +165,83 @@ public class ApiExceptionHandler {
         body.put("path", request.getRequestURI());
         
         return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+    }
+
+    /**
+     * Gère FeignException.NotFound (MS1/MS3 retourne 404)
+     */
+    @ExceptionHandler(FeignException.NotFound.class)
+    public ResponseEntity<Map<String, Object>> handleFeignNotFoundException(
+            FeignException.NotFound ex, HttpServletRequest request) {
+        
+        log.warn("Ressource introuvable sur microservice distant : {}", ex.getMessage());
+        
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("timestamp", LocalDateTime.now().toString());
+        body.put("status", 404);
+        body.put("error", "Not Found");
+        body.put("message", "Ressource introuvable sur le microservice distant");
+        body.put("path", request.getRequestURI());
+        
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(body);
+    }
+
+    /**
+     * Gère FeignException.BadRequest (MS1/MS3 retourne 400)
+     */
+    @ExceptionHandler(FeignException.BadRequest.class)
+    public ResponseEntity<Map<String, Object>> handleFeignBadRequestException(
+            FeignException.BadRequest ex, HttpServletRequest request) {
+        
+        log.warn("Requête invalide vers microservice distant : {}", ex.getMessage());
+        
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("timestamp", LocalDateTime.now().toString());
+        body.put("status", 400);
+        body.put("error", "Bad Request");
+        body.put("message", "Requête invalide rejetée par le microservice distant");
+        body.put("path", request.getRequestURI());
+        
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(body);
+    }
+
+    /**
+     * Gère RetryableException (timeout, connexion refusée)
+     * et FeignException.ServiceUnavailable (MS1/MS3 retourne 503)
+     */
+    @ExceptionHandler({RetryableException.class, FeignException.ServiceUnavailable.class})
+    public ResponseEntity<Map<String, Object>> handleFeignServiceUnavailableException(
+            Exception ex, HttpServletRequest request) {
+        
+        log.error("Microservice distant indisponible : {}", ex.getMessage());
+        
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("timestamp", LocalDateTime.now().toString());
+        body.put("status", 503);
+        body.put("error", "Service Unavailable");
+        body.put("message", "Microservice distant temporairement indisponible");
+        body.put("path", request.getRequestURI());
+        
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(body);
+    }
+
+    /**
+     * Gère DecodeException (réponse MS1/MS3 non décodable, JSON invalide)
+     */
+    @ExceptionHandler(DecodeException.class)
+    public ResponseEntity<Map<String, Object>> handleFeignDecodeException(
+            DecodeException ex, HttpServletRequest request) {
+        
+        log.error("Erreur de décodage réponse microservice distant : {}", ex.getMessage());
+        
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("timestamp", LocalDateTime.now().toString());
+        body.put("status", 502);
+        body.put("error", "Bad Gateway");
+        body.put("message", "Réponse invalide du microservice distant");
+        body.put("path", request.getRequestURI());
+        
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(body);
     }
 
     /**

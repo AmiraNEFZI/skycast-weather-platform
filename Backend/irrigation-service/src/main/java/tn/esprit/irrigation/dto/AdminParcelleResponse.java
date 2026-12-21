@@ -28,6 +28,7 @@ public record AdminParcelleResponse(
         Double reserveMm,
         Integer tauxRemplissage,
         BilanResponse dernierBilan,
-        String proprietaireNom
+        String proprietaireNom,
+        String villeNom  // EN DERNIÈRE POSITION
 ) {
 }

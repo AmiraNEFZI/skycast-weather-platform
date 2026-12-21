@@ -30,6 +30,9 @@ public class Parcelle {
     @NotBlank(message = "villeId est obligatoire")
     private String villeId;
 
+    @Column(length = 150)
+    private String villeNom;
+
     @NotNull(message = "latitude est obligatoire")
     private Double latitude;
 

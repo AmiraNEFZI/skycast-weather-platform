@@ -30,7 +30,7 @@ class IrrigationEventPublisherTest {
 
     @Test
     void publierBilan_appelleRabbitTemplate() {
-        publisher.publierBilan(123L, "user-456", "tunis", "Tomate", LocalDate.of(2024, 12, 15),
+        publisher.publierBilan(123L, "user-456", "tunis", "Tunis", "Tomate", LocalDate.of(2024, 12, 15),
                 5.2, 2.1, 4.8, 10.0, 25.5, 85);
 
         verify(rabbitTemplate, times(1)).send(anyString(), anyString(), any());
@@ -47,7 +47,7 @@ class IrrigationEventPublisherTest {
     void publierRestriction_appelleRabbitTemplate() {
         String motif = "Sécheresse extrême";
 
-        publisher.publierRestriction(42L, "sfax", LocalDate.of(2024, 12, 1), LocalDate.of(2024, 12, 31),
+        publisher.publierRestriction(42L, "sfax", "Sfax", LocalDate.of(2024, 12, 1), LocalDate.of(2024, 12, 31),
                 motif, List.of("user1", "user2"));
 
         verify(rabbitTemplate, times(1)).send(anyString(), anyString(), any());
@@ -58,7 +58,7 @@ class IrrigationEventPublisherTest {
         doThrow(new RuntimeException("Connection refused")).when(rabbitTemplate).send(anyString(), anyString(), any());
 
         // Ne doit PAS lever d'exception
-        assertDoesNotThrow(() -> publisher.publierBilan(1L, "user", "ville", "culture", LocalDate.now(),
+        assertDoesNotThrow(() -> publisher.publierBilan(1L, "user", "ville", "Ville", "culture", LocalDate.now(),
                 1.0, 2.0, 3.0, 4.0, 5.0, 50));
     }
 
@@ -69,7 +69,7 @@ class IrrigationEventPublisherTest {
         ArgumentCaptor<String> routingKeyCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
 
-        publisher.publierBilan(123L, "user-456", "tunis", "Tomate", LocalDate.of(2024, 12, 15),
+        publisher.publierBilan(123L, "user-456", "tunis", "Tunis", "Tomate", LocalDate.of(2024, 12, 15),
                 5.2, 2.1, 4.8, 10.0, 25.5, 85);
 
         verify(rabbitTemplate).send(exchangeCaptor.capture(), routingKeyCaptor.capture(), messageCaptor.capture());
@@ -90,6 +90,7 @@ class IrrigationEventPublisherTest {
         assertEquals(123, payload.get("parcelleId"));
         assertEquals("user-456", payload.get("userId"));
         assertEquals("tunis", payload.get("villeId"));
+        assertEquals("Tunis", payload.get("villeNom"));  // Vérification villeNom ajoutée
         assertEquals("Tomate", payload.get("culture"));
         assertEquals("2024-12-15", payload.get("date"));
         assertEquals(5.2, (Double) payload.get("et0Mm"), 0.01);
@@ -107,7 +108,7 @@ class IrrigationEventPublisherTest {
         ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
         String motifAvecGuillemets = "Sécheresse \"extrême\" en cours";
 
-        publisher.publierRestriction(42L, "sfax", LocalDate.of(2024, 12, 1), LocalDate.of(2024, 12, 31),
+        publisher.publierRestriction(42L, "sfax", "Sfax", LocalDate.of(2024, 12, 1), LocalDate.of(2024, 12, 31),
                 motifAvecGuillemets, List.of("user1", "user2"));
 
         verify(rabbitTemplate).send(anyString(), anyString(), messageCaptor.capture());
@@ -120,6 +121,7 @@ class IrrigationEventPublisherTest {
 
         assertEquals(42, payload.get("restrictionId"));
         assertEquals("sfax", payload.get("villeId"));
+        assertEquals("Sfax", payload.get("villeNom"));  // Vérification villeNom ajoutée
         assertEquals("2024-12-01", payload.get("dateDebut"));
         assertEquals("2024-12-31", payload.get("dateFin"));
         assertEquals(motifAvecGuillemets, payload.get("motif")); // Guillemets correctement échappés

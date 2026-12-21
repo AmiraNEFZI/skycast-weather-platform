@@ -16,6 +16,9 @@ public class ParcelleRequest {
     @NotBlank(message = "villeId est obligatoire")
     private String villeId;
 
+    // Optionnel : nom de la ville fourni par le frontend (utilisé si MS1 désactivé)
+    private String villeNom;
+
     @NotNull(message = "latitude est obligatoire")
     private Double latitude;
 
