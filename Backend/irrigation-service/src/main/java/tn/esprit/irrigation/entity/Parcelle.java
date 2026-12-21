@@ -24,6 +24,9 @@ public class Parcelle {
     @NotBlank(message = "userId est obligatoire")
     private String userId;
 
+    @Column(length = 150)
+    private String proprietaireNom;
+
     @NotBlank(message = "villeId est obligatoire")
     private String villeId;
 

@@ -28,6 +28,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -101,8 +102,8 @@ class DecisionServiceTest {
                 .thenReturn(Optional.of(parcelle));
         when(bilanHydriqueRepository.findLastBilanByParcelleId(eq(1L)))
                 .thenReturn(Optional.empty());
-        when(forecastClient.probaPluie24h(eq("ville1")))
-                .thenReturn(null); // MS3 indisponible
+        lenient().when(forecastClient.probaPluie24h(eq("ville1")))
+                .thenReturn(null); // MS3 indisponible (mais non appelé si restriction active)
         when(restrictionRepository.findActivesAt(eq("ville1"), any(LocalDate.class)))
                 .thenReturn(List.of(restriction));
 
@@ -111,7 +112,7 @@ class DecisionServiceTest {
 
         // Then
         assertEquals("RESTREINT", decision.decision());
-        assertEquals("INDISPONIBLE", decision.prevision(), "prevision doit être INDISPONIBLE quand MS3 est off");
+        assertEquals("NON_REQUISE", decision.prevision(), "prevision doit être NON_REQUISE quand restriction active (météo non appelée)");
         assertNull(decision.probabilitePluie(), "probabilitePluie doit être null");
         assertNotNull(decision.restriction());
         assertEquals("Sécheresse", decision.restriction().motif());
@@ -129,11 +130,11 @@ class DecisionServiceTest {
                 .thenReturn(Optional.of(parcelle));
         when(bilanHydriqueRepository.findLastBilanByParcelleId(eq(1L)))
                 .thenReturn(Optional.of(dernierBilan));
-        when(irrigationRepository.findByParcelleIdAndDateIrrigationGreaterThan(eq(1L), any(LocalDate.class)))
+        when(irrigationRepository.findByParcelleIdAndDateIrrigationGreaterThanEqual(eq(1L), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
         when(forecastClient.probaPluie24h(eq("ville1")))
                 .thenReturn(null); // MS3 indisponible
-        when(restrictionRepository.findActivesAt(eq("ville1"), any(LocalDate.class)))
+        lenient().when(restrictionRepository.findActivesAt(eq("ville1"), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
 
         // When
@@ -159,9 +160,9 @@ class DecisionServiceTest {
                 .thenReturn(Optional.of(parcelle));
         when(bilanHydriqueRepository.findLastBilanByParcelleId(eq(1L)))
                 .thenReturn(Optional.of(dernierBilan));
-        when(irrigationRepository.findByParcelleIdAndDateIrrigationGreaterThan(eq(1L), any(LocalDate.class)))
+        when(irrigationRepository.findByParcelleIdAndDateIrrigationGreaterThanEqual(eq(1L), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(restrictionRepository.findActivesAt(eq("ville1"), any(LocalDate.class)))
+        lenient().when(restrictionRepository.findActivesAt(eq("ville1"), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
         when(forecastClient.probaPluie24h(eq("ville1")))
                 .thenReturn(80);
@@ -187,9 +188,9 @@ class DecisionServiceTest {
                 .thenReturn(Optional.of(parcelle));
         when(bilanHydriqueRepository.findLastBilanByParcelleId(eq(1L)))
                 .thenReturn(Optional.of(dernierBilan));
-        when(irrigationRepository.findByParcelleIdAndDateIrrigationGreaterThan(eq(1L), any(LocalDate.class)))
+        when(irrigationRepository.findByParcelleIdAndDateIrrigationGreaterThanEqual(eq(1L), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(restrictionRepository.findActivesAt(eq("ville1"), any(LocalDate.class)))
+        lenient().when(restrictionRepository.findActivesAt(eq("ville1"), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
         when(forecastClient.probaPluie24h(eq("ville1")))
                 .thenReturn(null);
@@ -226,9 +227,9 @@ class DecisionServiceTest {
                 .thenReturn(Optional.of(parcelle));
         when(bilanHydriqueRepository.findLastBilanByParcelleId(eq(1L)))
                 .thenReturn(Optional.of(dernierBilan));
-        when(irrigationRepository.findByParcelleIdAndDateIrrigationGreaterThan(eq(1L), any(LocalDate.class)))
+        when(irrigationRepository.findByParcelleIdAndDateIrrigationGreaterThanEqual(eq(1L), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(restrictionRepository.findActivesAt(eq("ville1"), any(LocalDate.class)))
+        lenient().when(restrictionRepository.findActivesAt(eq("ville1"), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
         when(forecastClient.probaPluie24h(eq("ville1")))
                 .thenReturn(null);

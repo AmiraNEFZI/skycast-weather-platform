@@ -44,6 +44,130 @@ public class BilanHydriqueService {
     private int retentionJours;
 
     /**
+     * Recalcule les bilans depuis une date donnée.
+     * Utilisé après création/modification/suppression d'irrigation pour mettre à jour les bilans concernés.
+     * 
+     * @param parcelle La parcelle concernée
+     * @param dateDebut Date à partir de laquelle recalculer (incluse)
+     */
+    @Transactional
+    public void recalculerDepuis(Parcelle parcelle, LocalDate dateDebut) {
+        LocalDate hier = LocalDate.now().minusDays(1);
+        
+        // Si la date est dans le futur ou après hier, rien à recalculer
+        if (dateDebut.isAfter(hier)) {
+            log.info("Parcelle {} : date {} dans le futur, pas de recalcul nécessaire", parcelle.getId(), dateDebut);
+            return;
+        }
+
+        // Trouver le dernier bilan existant
+        Optional<BilanHydrique> dernierOpt = bilanHydriqueRepository.findLastBilanByParcelleId(parcelle.getId());
+        
+        // Si aucun bilan, laisser calculerPourParcelle gérer le calcul initial
+        if (dernierOpt.isEmpty()) {
+            log.info("Parcelle {} : aucun bilan existant, appel calculerPourParcelle", parcelle.getId());
+            calculerPourParcelle(parcelle);
+            return;
+        }
+        
+        // Si la date d'irrigation est après le dernier bilan, laisser calculerPourParcelle faire le rattrapage
+        if (dateDebut.isAfter(dernierOpt.get().getDateBilan())) {
+            log.info("Parcelle {} : date {} après dernier bilan {}, appel calculerPourParcelle", 
+                    parcelle.getId(), dateDebut, dernierOpt.get().getDateBilan());
+            calculerPourParcelle(parcelle);
+            return;
+        }
+
+        // Supprimer tous les bilans depuis dateDebut
+        long supprimés = bilanHydriqueRepository.deleteByParcelleIdAndDateBilanGreaterThanEqual(parcelle.getId(), dateDebut);
+        log.info("Parcelle {} : {} bilan(s) supprimé(s) depuis {} pour recalcul", parcelle.getId(), supprimés, dateDebut);
+
+        // Recalculer depuis dateDebut
+        calculerDepuisDate(parcelle, dateDebut, hier);
+    }
+
+    /**
+     * Calcule les bilans depuis une date donnée (utilise les données météo déjà récupérées).
+     */
+    @Transactional
+    protected void calculerDepuisDate(Parcelle p, LocalDate dateDebut, LocalDate dateFin) {
+        Culture culture = p.getCulture();
+        Double ru = p.getReserveUtileMm();
+        if (ru == null) {
+            ru = BilanCalculator.reserveUtileMm(p.getTypeSol(), culture);
+        }
+
+        // Réserve de départ : prendre celle du bilan du jour précédent dateDebut
+        Optional<BilanHydrique> bilanPrecedent = bilanHydriqueRepository
+                .findByParcelleIdAndDateBilan(p.getId(), dateDebut.minusDays(1));
+        double reserve = bilanPrecedent.map(BilanHydrique::getReserveMm).orElse(ru);
+
+        // Récupérer les données météo
+        int joursPasses = (int) ChronoUnit.DAYS.between(dateDebut, LocalDate.now());
+        List<MeteoJour> meteoList;
+        try {
+            meteoList = openMeteoClient.recuperer(p.getLatitude(), p.getLongitude(), joursPasses);
+        } catch (Exception e) {
+            log.error("Service météo indisponible pour parcelle {} : {}", p.getId(), e.getMessage());
+            return; // On ne peut pas recalculer sans météo
+        }
+
+        Map<LocalDate, MeteoJour> meteoMap = meteoList.stream()
+                .collect(Collectors.toMap(MeteoJour::date, m -> m));
+
+        double seuilMm = BilanCalculator.seuilMm(culture, ru);
+        int dureeCycle = BilanCalculator.dureeCycle(culture);
+
+        for (LocalDate date = dateDebut; !date.isAfter(dateFin); date = date.plusDays(1)) {
+            long jourIndex = ChronoUnit.DAYS.between(p.getDateSemis(), date);
+            if (jourIndex >= dureeCycle) {
+                break;
+            }
+
+            MeteoJour meteo = meteoMap.get(date);
+            if (meteo == null || meteo.et0Mm() == null || meteo.pluieMm() == null) {
+                log.warn("Parcelle {} : données météo manquantes pour le {}", p.getId(), date);
+                continue;
+            }
+
+            // Somme des irrigations du jour
+            Double irrigationMm = irrigationRepository.sumQuantiteMmByParcelleIdAndDate(p.getId(), date);
+            if (irrigationMm == null) irrigationMm = 0.0;
+
+            BilanCalculator.Resultat resultat = BilanCalculator.calculerJour(
+                    culture, ru, reserve, jourIndex,
+                    meteo.et0Mm(), meteo.pluieMm(), irrigationMm
+            );
+
+            BilanHydrique bilan = new BilanHydrique();
+            bilan.setParcelle(p);
+            bilan.setDateBilan(date);
+            bilan.setStade(resultat.stade());
+            bilan.setEt0Mm(meteo.et0Mm());
+            bilan.setKc(resultat.kc());
+            bilan.setEtcMm(resultat.etcMm());
+            bilan.setPluieMm(meteo.pluieMm());
+            bilan.setIrrigationMm(irrigationMm);
+            bilan.setDrainageMm(resultat.drainageMm());
+            bilan.setReserveMm(resultat.reserveMm());
+            bilan.setTauxRemplissage(resultat.tauxRemplissage());
+            bilan.setAutonomieJours(resultat.autonomieJours());
+
+            bilanHydriqueRepository.save(bilan);
+            reserve = resultat.reserveMm();
+
+            if (date.equals(dateFin) && resultat.reserveMm() < seuilMm) {
+                eventPublisher.publierReserveBasse(
+                        p.getUserId(), p.getId(), p.getNom(),
+                        resultat.reserveMm(), seuilMm, resultat.tauxRemplissage(), date
+                );
+            }
+        }
+
+        log.info("Parcelle {} : bilans recalculés de {} à {}", p.getId(), dateDebut, dateFin);
+    }
+
+    /**
      * Calcul du bilan hydrique pour une parcelle, avec rattrapage idempotent jusqu'à HIER.
      * Retourne la liste des bilans créés (peut être vide si déjà à jour ou parcelle terminée).
      */
@@ -123,12 +247,12 @@ public class BilanHydriqueService {
                 continue;
             }
 
-            // Vérifier si le bilan existe déjà (idempotence)
+            // Vérifier si le bilan existe déjà
             Optional<BilanHydrique> existant = bilanHydriqueRepository.findByParcelleIdAndDateBilan(p.getId(), date);
             if (existant.isPresent()) {
-                // Reprendre la réserve du bilan existant pour continuer
-                reserve = existant.get().getReserveMm();
-                continue;
+                // Supprimer le bilan existant pour le recalculer (prend en compte les irrigations ajoutées après)
+                bilanHydriqueRepository.delete(existant.get());
+                log.info("Parcelle {} : bilan du {} supprimé pour recalcul", p.getId(), date);
             }
 
             // Somme des irrigations du jour (null → 0)

@@ -1,14 +1,20 @@
 package tn.esprit.irrigation.event;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageBuilder;
+import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Service;
 import tn.esprit.irrigation.config.RabbitMQConfig;
 
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.LocalDate;
-import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.Map;
 
 @Slf4j
 @Service
@@ -19,59 +25,78 @@ public class IrrigationEventPublisher {
     public static final String RK_RESTRICTION = "irrigation.restriction.published";
 
     private final RabbitTemplate rabbitTemplate;
+    private final ObjectMapper objectMapper;
 
     public IrrigationEventPublisher(RabbitTemplate rabbitTemplate) {
         this.rabbitTemplate = rabbitTemplate;
+        this.objectMapper = new ObjectMapper();
+        this.objectMapper.findAndRegisterModules(); // Support LocalDate, Instant, etc.
+        this.objectMapper.disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS); // ISO-8601 format
     }
 
     public void publierReserveBasse(String userId, Long parcelleId, String nomParcelle,
                                     double reserveMm, double seuilMm, int tauxRemplissage, LocalDate date) {
-        publier(RK_RESERVE_LOW, json("userId", userId, "parcelleId", parcelleId, "nomParcelle", nomParcelle,
-                "reserveMm", reserveMm, "seuilMm", seuilMm, "tauxRemplissage", tauxRemplissage, "date", date));
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("userId", userId);
+        payload.put("parcelleId", parcelleId);
+        payload.put("nomParcelle", nomParcelle);
+        payload.put("reserveMm", reserveMm);
+        payload.put("seuilMm", seuilMm);
+        payload.put("tauxRemplissage", tauxRemplissage);
+        payload.put("date", date);
+        payload.put("occurredAt", Instant.now().toString());
+        publier(RK_RESERVE_LOW, payload);
     }
 
     public void publierRestriction(Long restrictionId, String villeId, LocalDate dateDebut, LocalDate dateFin,
                                    String motif, List<String> userIds) {
-        publier(RK_RESTRICTION, json("restrictionId", restrictionId, "villeId", villeId, "dateDebut", dateDebut,
-                "dateFin", dateFin, "motif", motif, "userIds", userIds));
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("restrictionId", restrictionId);
+        payload.put("villeId", villeId);
+        payload.put("dateDebut", dateDebut);
+        payload.put("dateFin", dateFin);
+        payload.put("motif", motif);
+        payload.put("userIds", userIds);
+        payload.put("occurredAt", Instant.now().toString());
+        publier(RK_RESTRICTION, payload);
     }
 
     public void publierBilan(Long parcelleId, String userId, String villeId, String culture, LocalDate date,
                              double et0Mm, double pluieMm, double etcMm, double irrigationMm,
                              double reserveMm, int tauxRemplissage) {
-        publier(RK_BILAN, json("parcelleId", parcelleId, "userId", userId, "villeId", villeId, "culture", culture,
-                "date", date, "et0Mm", et0Mm, "pluieMm", pluieMm, "etcMm", etcMm,
-                "irrigationMm", irrigationMm, "reserveMm", reserveMm, "tauxRemplissage", tauxRemplissage));
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("parcelleId", parcelleId);
+        payload.put("userId", userId);
+        payload.put("villeId", villeId);
+        payload.put("culture", culture);
+        payload.put("date", date);
+        payload.put("et0Mm", et0Mm);
+        payload.put("pluieMm", pluieMm);
+        payload.put("etcMm", etcMm);
+        payload.put("irrigationMm", irrigationMm);
+        payload.put("reserveMm", reserveMm);
+        payload.put("tauxRemplissage", tauxRemplissage);
+        payload.put("occurredAt", Instant.now().toString());
+        publier(RK_BILAN, payload);
     }
 
-    /** Publie sans jamais lever d'exception : MS2 reste autonome si RabbitMQ est arrêté. */
-    public void publier(String routingKey, String message) {
+    /**
+     * Publie un événement JSON sur RabbitMQ avec content-type application/json.
+     * Ne lève jamais d'exception : MS2 reste autonome si RabbitMQ est arrêté.
+     */
+    private void publier(String routingKey, Map<String, Object> payload) {
         try {
-            rabbitTemplate.convertAndSend(RabbitMQConfig.EXCHANGE, routingKey, message);
-            log.info("Événement envoyé à RabbitMQ [{}] : {}", routingKey, message);
+            String json = objectMapper.writeValueAsString(payload);
+            MessageProperties props = new MessageProperties();
+            props.setContentType("application/json");
+            props.setContentEncoding("UTF-8");
+            Message message = MessageBuilder.withBody(json.getBytes(StandardCharsets.UTF_8))
+                    .andProperties(props)
+                    .build();
+            rabbitTemplate.send(RabbitMQConfig.EXCHANGE, routingKey, message);
+            log.info("Événement envoyé à RabbitMQ [{}] : {}", routingKey, json);
         } catch (Exception e) {
             log.warn("RabbitMQ indisponible, événement ignoré [{}] : {}", routingKey, e.getMessage());
         }
-    }
-
-    // ---- construction JSON minimale (clé, valeur, clé, valeur, ...) ----
-    static String json(Object... kv) {
-        StringBuilder sb = new StringBuilder("{");
-        for (int i = 0; i < kv.length; i += 2) {
-            if (i > 0) sb.append(',');
-            sb.append('"').append(kv[i]).append("\":").append(val(kv[i + 1]));
-        }
-        return sb.append('}').toString();
-    }
-
-    private static String val(Object v) {
-        if (v == null) return "null";
-        if (v instanceof Double d && (d.isNaN() || d.isInfinite())) return "null";
-        if (v instanceof Number || v instanceof Boolean) return v.toString();
-        if (v instanceof Collection<?> c) {
-            return c.stream().map(IrrigationEventPublisher::val).collect(Collectors.joining(",", "[", "]"));
-        }
-        String s = v.toString().replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n");
-        return "\"" + s + "\"";
     }
 }

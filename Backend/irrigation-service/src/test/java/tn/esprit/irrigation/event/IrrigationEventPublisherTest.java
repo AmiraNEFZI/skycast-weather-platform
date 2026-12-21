@@ -1,119 +1,129 @@
 package tn.esprit.irrigation.event;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.amqp.AmqpException;
+import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
-import tn.esprit.irrigation.config.RabbitMQConfig;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-@ExtendWith(MockitoExtension.class)
 class IrrigationEventPublisherTest {
 
-    @Mock
     private RabbitTemplate rabbitTemplate;
-
-    @InjectMocks
     private IrrigationEventPublisher publisher;
+    private ObjectMapper objectMapper;
 
-    @Test
-    void publier_quandRabbitMQLeveException_neLevePasException() {
-        // Given
-        doThrow(new AmqpException("Connection refused"))
-                .when(rabbitTemplate)
-                .convertAndSend(anyString(), anyString(), anyString());
-
-        // When & Then
-        assertThatCode(() -> publisher.publier("test.key", "test message"))
-                .doesNotThrowAnyException();
-        
-        verify(rabbitTemplate, times(1))
-                .convertAndSend(RabbitMQConfig.EXCHANGE, "test.key", "test message");
+    @BeforeEach
+    void setUp() {
+        rabbitTemplate = mock(RabbitTemplate.class);
+        publisher = new IrrigationEventPublisher(rabbitTemplate);
+        objectMapper = new ObjectMapper();
     }
 
     @Test
-    void publierRestriction_avecMotifAvecGuillemets_envoieJSONEchappe() {
-        // Given
+    void publierBilan_appelleRabbitTemplate() {
+        publisher.publierBilan(123L, "user-456", "tunis", "Tomate", LocalDate.of(2024, 12, 15),
+                5.2, 2.1, 4.8, 10.0, 25.5, 85);
+
+        verify(rabbitTemplate, times(1)).send(anyString(), anyString(), any());
+    }
+
+    @Test
+    void publierReserveBasse_appelleRabbitTemplate() {
+        publisher.publierReserveBasse("user-789", 55L, "Parcelle Nord", 12.3, 15.0, 82, LocalDate.of(2024, 12, 20));
+
+        verify(rabbitTemplate, times(1)).send(anyString(), anyString(), any());
+    }
+
+    @Test
+    void publierRestriction_appelleRabbitTemplate() {
+        String motif = "Sécheresse extrême";
+
+        publisher.publierRestriction(42L, "sfax", LocalDate.of(2024, 12, 1), LocalDate.of(2024, 12, 31),
+                motif, List.of("user1", "user2"));
+
+        verify(rabbitTemplate, times(1)).send(anyString(), anyString(), any());
+    }
+
+    @Test
+    void publierBilan_rabbitMQIndisponible_neLevePasException() {
+        doThrow(new RuntimeException("Connection refused")).when(rabbitTemplate).send(anyString(), anyString(), any());
+
+        // Ne doit PAS lever d'exception
+        assertDoesNotThrow(() -> publisher.publierBilan(1L, "user", "ville", "culture", LocalDate.now(),
+                1.0, 2.0, 3.0, 4.0, 5.0, 50));
+    }
+
+    @Test
+    void publierBilan_produitsJSONValide() throws Exception {
+        // ArgumentCaptor typé explicitement pour la surcharge send(String, String, Message)
         ArgumentCaptor<String> exchangeCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> routingKeyCaptor = ArgumentCaptor.forClass(String.class);
-        ArgumentCaptor<String> messageCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
 
-        // When
-        publisher.publierRestriction(
-                5L, 
-                "sfax", 
-                LocalDate.of(2026, 12, 5), 
-                LocalDate.of(2027, 1, 4), 
-                "Sécheresse \"sévère\"", 
-                List.of("demo-user", "u-77")
-        );
+        publisher.publierBilan(123L, "user-456", "tunis", "Tomate", LocalDate.of(2024, 12, 15),
+                5.2, 2.1, 4.8, 10.0, 25.5, 85);
 
-        // Then
-        verify(rabbitTemplate).convertAndSend(
-                exchangeCaptor.capture(), 
-                routingKeyCaptor.capture(), 
-                messageCaptor.capture()
-        );
+        verify(rabbitTemplate).send(exchangeCaptor.capture(), routingKeyCaptor.capture(), messageCaptor.capture());
 
-        assertThat(exchangeCaptor.getValue()).isEqualTo(RabbitMQConfig.EXCHANGE);
-        assertThat(routingKeyCaptor.getValue()).isEqualTo(IrrigationEventPublisher.RK_RESTRICTION);
-        
-        String json = messageCaptor.getValue();
-        assertThat(json).contains("\"restrictionId\":5");
-        assertThat(json).contains("\"villeId\":\"sfax\"");
-        assertThat(json).contains("\"motif\":\"Sécheresse \\\"sévère\\\"\"");
-        assertThat(json).contains("\"userIds\":[\"demo-user\",\"u-77\"]");
-        assertThat(json).contains("\"dateDebut\":\"2026-12-05\"");
-        assertThat(json).contains("\"dateFin\":\"2027-01-04\"");
+        // Vérifier l'exchange et routing key
+        assertEquals("skycast.events", exchangeCaptor.getValue());
+        assertEquals("irrigation.bilan.computed", routingKeyCaptor.getValue());
+
+        // Vérifier le Message
+        Message message = messageCaptor.getValue();
+        assertEquals("application/json", message.getMessageProperties().getContentType());
+        assertEquals("UTF-8", message.getMessageProperties().getContentEncoding());
+
+        // Vérifier le JSON
+        String json = new String(message.getBody(), java.nio.charset.StandardCharsets.UTF_8);
+        Map<String, Object> payload = objectMapper.readValue(json, Map.class);
+
+        assertEquals(123, payload.get("parcelleId"));
+        assertEquals("user-456", payload.get("userId"));
+        assertEquals("tunis", payload.get("villeId"));
+        assertEquals("Tomate", payload.get("culture"));
+        assertEquals("2024-12-15", payload.get("date"));
+        assertEquals(5.2, (Double) payload.get("et0Mm"), 0.01);
+        assertEquals(2.1, (Double) payload.get("pluieMm"), 0.01);
+        assertEquals(4.8, (Double) payload.get("etcMm"), 0.01);
+        assertEquals(10.0, (Double) payload.get("irrigationMm"), 0.01);
+        assertEquals(25.5, (Double) payload.get("reserveMm"), 0.01);
+        assertEquals(85, payload.get("tauxRemplissage"));
+        assertNotNull(payload.get("occurredAt"));
+        assertTrue(payload.get("occurredAt").toString().contains("T"));
     }
 
     @Test
-    void json_avecDoubleNaN_retourneNull() {
-        // When
-        String result = IrrigationEventPublisher.json("a", Double.NaN);
+    void publierRestriction_avecMotifContientGuillemets_produitsJSONValide() throws Exception {
+        ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
+        String motifAvecGuillemets = "Sécheresse \"extrême\" en cours";
 
-        // Then
-        assertThat(result).isEqualTo("{\"a\":null}");
-    }
+        publisher.publierRestriction(42L, "sfax", LocalDate.of(2024, 12, 1), LocalDate.of(2024, 12, 31),
+                motifAvecGuillemets, List.of("user1", "user2"));
 
-    @Test
-    void json_avecDoubleInfinity_retourneNull() {
-        // When
-        String positiveInfinity = IrrigationEventPublisher.json("b", Double.POSITIVE_INFINITY);
-        String negativeInfinity = IrrigationEventPublisher.json("c", Double.NEGATIVE_INFINITY);
+        verify(rabbitTemplate).send(anyString(), anyString(), messageCaptor.capture());
 
-        // Then
-        assertThat(positiveInfinity).isEqualTo("{\"b\":null}");
-        assertThat(negativeInfinity).isEqualTo("{\"c\":null}");
-    }
+        Message message = messageCaptor.getValue();
+        assertEquals("application/json", message.getMessageProperties().getContentType());
 
-    @Test
-    void json_avecValeurNull_retourneNull() {
-        // When
-        String result = IrrigationEventPublisher.json("test", null);
+        String json = new String(message.getBody(), java.nio.charset.StandardCharsets.UTF_8);
+        Map<String, Object> payload = objectMapper.readValue(json, Map.class);
 
-        // Then
-        assertThat(result).isEqualTo("{\"test\":null}");
-    }
-
-    @Test
-    void json_avecChaineSpeciale_echappeCorrectement() {
-        // When
-        String result = IrrigationEventPublisher.json("msg", "Test \"quoted\" and \\ backslash");
-
-        // Then
-        assertThat(result).isEqualTo("{\"msg\":\"Test \\\"quoted\\\" and \\\\ backslash\"}");
+        assertEquals(42, payload.get("restrictionId"));
+        assertEquals("sfax", payload.get("villeId"));
+        assertEquals("2024-12-01", payload.get("dateDebut"));
+        assertEquals("2024-12-31", payload.get("dateFin"));
+        assertEquals(motifAvecGuillemets, payload.get("motif")); // Guillemets correctement échappés
+        assertEquals(List.of("user1", "user2"), payload.get("userIds"));
+        assertNotNull(payload.get("occurredAt"));
     }
 }

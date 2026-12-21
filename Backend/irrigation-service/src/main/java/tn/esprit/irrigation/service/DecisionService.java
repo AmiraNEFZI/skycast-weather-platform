@@ -50,9 +50,9 @@ public class DecisionService {
             BilanHydrique dernierBilan = dernierBilanOpt.get();
             reserveEstimee = dernierBilan.getReserveMm();
             
-            // Ajouter les irrigations postérieures au dernier bilan
+            // Ajouter les irrigations postérieures ou égales au dernier bilan (inclut le jour du bilan)
             List<Irrigation> irrigationsPostérieures = irrigationRepository
-                    .findByParcelleIdAndDateIrrigationGreaterThan(parcelleId, dernierBilan.getDateBilan());
+                    .findByParcelleIdAndDateIrrigationGreaterThanEqual(parcelleId, dernierBilan.getDateBilan());
             
             for (Irrigation irrig : irrigationsPostérieures) {
                 reserveEstimee += irrig.getQuantiteMm() != null ? irrig.getQuantiteMm() : 0.0;
@@ -67,11 +67,7 @@ public class DecisionService {
 
         int tauxRemplissage = (int) Math.round(reserveEstimee / ru * 100.0);
 
-        // 2. Récupérer la prévision météo (toujours, pour tous les cas)
-        Integer proba = forecastClient.probaPluie24h(parcelle.getVilleId());
-        String prevision = proba == null ? "INDISPONIBLE" : "DISPONIBLE";
-
-        // 3. Vérifier restriction active
+        // 2. Vérifier restriction active (AVANT d'appeler météo)
         LocalDate today = LocalDate.now();
         List<RestrictionIrrigation> restrictionsActives = restrictionRepository.findActivesAt(parcelle.getVilleId(), today);
         
@@ -90,11 +86,16 @@ public class DecisionService {
             String message = "Irrigation interdite : " + restriction.getMotif() 
                     + " (jusqu'au " + restriction.getDateFin() + ")";
             
+            // Ne pas appeler météo si RESTREINT (inutile et évite avertissement "INDISPONIBLE")
             return new DecisionResponse(
                     parcelleId, "RESTREINT", reserveEstimee, seuilMm, tauxRemplissage,
-                    prevision, proba, null, null, null, null, false, restrictionResp, message
+                    "NON_REQUISE", null, null, null, null, null, false, restrictionResp, message
             );
         }
+
+        // 3. Récupérer la prévision météo (uniquement si pas de restriction)
+        Integer proba = forecastClient.probaPluie24h(parcelle.getVilleId());
+        String prevision = proba == null ? "INDISPONIBLE" : "DISPONIBLE";
 
         // 4. Réserve >= seuil : pas besoin d'irriguer
         if (reserveEstimee >= seuilMm) {

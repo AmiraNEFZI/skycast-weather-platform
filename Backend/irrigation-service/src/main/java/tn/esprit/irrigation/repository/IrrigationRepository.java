@@ -24,6 +24,8 @@ public interface IrrigationRepository extends JpaRepository<Irrigation, Long> {
     
     List<Irrigation> findByParcelleIdAndDateIrrigationGreaterThan(Long parcelleId, LocalDate date);
     
+    List<Irrigation> findByParcelleIdAndDateIrrigationGreaterThanEqual(Long parcelleId, LocalDate date);
+    
     @Query("SELECT SUM(i.quantiteMm) FROM Irrigation i WHERE i.parcelle.id = :parcelleId AND i.dateIrrigation = :date")
     Double sumQuantiteMmByParcelleIdAndDate(Long parcelleId, LocalDate date);
     

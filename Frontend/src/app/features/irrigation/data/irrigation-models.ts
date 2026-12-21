@@ -67,6 +67,12 @@ export interface Parcelle {
   dernierBilan: Bilan | null;
 }
 
+// Parcelle Admin (GET /admin/parcelles) - inclut userId et proprietaireNom
+export interface AdminParcelle extends Parcelle {
+  userId: string;
+  proprietaireNom: string | null; // Nom de l'agriculteur (peut être null)
+}
+
 // Restriction (GET /restrictions/actives?villeId=)
 export interface Restriction {
   id: number;
@@ -103,6 +109,7 @@ export interface Irrigation {
   dateIrrigation: string; // LocalDate → 'YYYY-MM-DD'
   dureeH: number;
   volumeM3: number;
+  quantiteMm: number; // Quantité efficace calculée avec le rendement du mode d'irrigation
 }
 
 // Rapport de campagne (GET /parcelles/{id}/rapport)
