@@ -86,3 +86,13 @@ Les synchronisations sont déclenchées manuellement dans la démo. Les activit�
 - `DEMO_CONFIG` dans `src/app/core/config/demo-config.ts` règle les délais et le thème initial du visiteur. `DEMO_NOW` dans `src/app/core/config/demo-clock.ts` fixe l’horloge.
 - Les scénarios utilisent des ressources locales et des comptes fictifs. La géolocalisation du navigateur peut demander une autorisation. Les simulations de Cartes couvrent les mêmes états sans dépendre de cette autorisation.
 - L’intégration ultérieure nécessite l’URL et les contrats effectifs de la Gateway, le client et les rôles Keycloak, puis le contrat de l’historique météo MS7.
+
+## Intégration MS1 (location-service)
+
+Avec `AUTH_MODE = 'keycloak'`, le catalogue géographique, la recherche globale, les villes proches et l’administration du catalogue utilisent l’API MS1 via la Gateway (`API_BASE_URL`, `http://localhost:8085`) :
+
+- `GET /cities?name=`, `GET /cities/{cityId}`, `GET /cities/by-ville/{villeId}`, `GET /cities/nearby`
+- `GET /cities/{cityId}/restrictions` (connecté, affiché sur `/cartes`)
+- `GET|POST|PUT|DELETE /admin/cities`, `/admin/countries`, `/admin/timezones` (rôle ADMIN, page `/administration/catalogue`)
+
+Le jeton Keycloak est ajouté automatiquement par `authInterceptor`. En mode `demo`, `LOCATIONS_BACKEND` conserve le catalogue local simulé. Les routes Gateway et les rôles Keycloak MS1 doivent être actifs pour le mode réel.

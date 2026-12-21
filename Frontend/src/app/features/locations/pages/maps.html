@@ -12,6 +12,24 @@
       </dl>
     </section>
 
+    @if (showRestrictions()) {
+      <section class="card restrictions-card" aria-labelledby="restrictions-title">
+        <h2 id="restrictions-title">Restrictions d'irrigation actives</h2>
+        <app-content-state [status]="restrictions().status" loadingMessage="Chargement des restrictions…"
+          emptyMessage="Aucune restriction active pour cette ville." errorMessage="Les restrictions sont indisponibles."
+          (retry)="retryRestrictions()">
+          <ul class="restriction-list">
+            @for (entry of restrictions().entries; track entry.id) {
+              <li>
+                <strong>{{ entry.motif }}</strong>
+                <span class="muted"> du {{ entry.dateDebut }} au {{ entry.dateFin }} ({{ entry.statut }})</span>
+              </li>
+            }
+          </ul>
+        </app-content-state>
+      </section>
+    }
+
     <div class="maps-layout">
       <section class="card proximity" aria-labelledby="nearby-title">
         <div class="nearby-heading">

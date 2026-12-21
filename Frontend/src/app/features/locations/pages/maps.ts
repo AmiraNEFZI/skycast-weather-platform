@@ -4,9 +4,13 @@ import { Component, computed, effect, ElementRef, inject, signal, viewChild } fr
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { catchError, map, of, startWith, switchMap } from 'rxjs';
 import { ContentState, ContentStatus } from '../../../shared/ui/content-state';
+import { AUTH_MODE } from '../../../core/config/api-config';
+import { SESSION } from '../../../core/session/session-provider';
 import { ThemeService } from '../../../core/theme/theme-service';
 import { ActiveCityStore } from '../data/active-city-store';
 import { CITY_CATALOG } from '../data/city-catalog';
+import { LocationApi } from '../data/location-api';
+import type { RestrictionDto } from '../data/location-models';
 import { mapRegions } from '../data/map-geography';
 import { City, NearbyCity } from '../location';
 import { PositionAction } from '../position-action';
@@ -16,6 +20,11 @@ registerLocaleData(localeFr);
 interface Proximity {
   readonly status: ContentStatus;
   readonly entries: readonly NearbyCity[];
+}
+
+interface RestrictionsState {
+  readonly status: ContentStatus;
+  readonly entries: readonly RestrictionDto[];
 }
 
 @Component({
@@ -62,6 +71,38 @@ export class Maps {
     const result = this.result();
     return result?.query === this.query() ? result : { status: 'loading', entries: [] };
   });
+
+  private readonly session = inject(SESSION).current;
+  private readonly locationApi = inject(LocationApi);
+  protected readonly showRestrictions = computed(() =>
+    AUTH_MODE === 'keycloak' && this.session().role !== 'visitor');
+  private readonly restrictionsRetry = signal(0);
+  private readonly restrictionsQuery = computed(() => ({
+    cityId: this.activeCity.city()?.id,
+    enabled: this.showRestrictions(),
+    retry: this.restrictionsRetry(),
+  }));
+
+  private readonly restrictionsResult = toSignal(toObservable(this.restrictionsQuery).pipe(
+    switchMap((query) => {
+      if (!query.enabled || !query.cityId) return of(undefined);
+      const loading = { query, status: 'loading' as const, entries: [] as readonly RestrictionDto[] };
+      return this.locationApi.getActiveRestrictions(Number(query.cityId)).pipe(
+        map((entries) => ({ query, status: entries.length ? 'success' as const : 'empty' as const, entries })),
+        catchError(() => of({ query, status: 'error' as const, entries: [] as readonly RestrictionDto[] })),
+        startWith(loading),
+      );
+    }),
+  ));
+
+  protected readonly restrictions = computed<RestrictionsState>(() => {
+    const result = this.restrictionsResult();
+    return result?.query === this.restrictionsQuery() ? result : { status: 'loading', entries: [] };
+  });
+
+  protected retryRestrictions(): void {
+    this.restrictionsRetry.update((value) => value + 1);
+  }
 
   constructor() {
     effect(() => {
