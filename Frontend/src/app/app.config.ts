@@ -5,6 +5,7 @@ import { routes } from './app.routes';
 import { DEMO_CONFIG, LOCAL_DEMO_CONFIG } from './core/config/demo-config';
 import { PreferencesData } from './features/favorites/data/preferences';
 import { ACCOUNT_DEFAULT_CITY } from './features/locations/data/active-city-store';
+import { LOCATIONS_BACKEND } from './features/locations/data/location-config';
 import { authInterceptor } from './core/auth/auth-interceptor';
 import { KeycloakService } from './core/auth/keycloak-service';
 import { AUTH_MODE } from './core/config/api-config';
@@ -22,5 +23,6 @@ export const appConfig: ApplicationConfig = {
     }),
     { provide: DEMO_CONFIG, useValue: LOCAL_DEMO_CONFIG },
     { provide: ACCOUNT_DEFAULT_CITY, useFactory: () => inject(PreferencesData).defaultCity },
+    { provide: LOCATIONS_BACKEND, useValue: AUTH_MODE === 'keycloak' ? 'api' : 'demo' },
   ],
 };
