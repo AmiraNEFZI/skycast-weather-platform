@@ -21,7 +21,8 @@ export function toApiError(err: HttpErrorResponse): ApiError {
   const status = err.status;
   
   // Lire le message depuis err.error.message (backend Spring Boot)
-  const backendMessage = err.error?.message;
+  // ou err.error.detail (ProblemDetail RFC 9457 utilisé par MS1)
+  const backendMessage = err.error?.message ?? err.error?.detail;
   
   // Messages par défaut selon le code HTTP
   let message: string;

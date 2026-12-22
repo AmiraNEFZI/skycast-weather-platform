@@ -1,4 +1,7 @@
 h1, .city-card { margin-bottom: 1rem; }
+.restrictions-card { margin-bottom: 1rem; }
+.restriction-list { margin: .5rem 0 0; padding-inline-start: 1.25rem; }
+.restriction-list li { margin-bottom: .35rem; }
 dl, .nearby-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1rem; }
 dl { margin: .8rem 0 0; gap: .8rem 2rem; }
 dt, figcaption { color: var(--muted); font-size: .875rem; }
