@@ -3,11 +3,13 @@ package tn.esprit.irrigation.config;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import tn.esprit.irrigation.entity.Culture;
 import tn.esprit.irrigation.repository.CultureRepository;
 
 @Component
+@Order(1)  // Exécuté en premier : les cultures doivent exister avant le seeder de démo
 @RequiredArgsConstructor
 @Slf4j
 public class DataInitializer implements CommandLineRunner {

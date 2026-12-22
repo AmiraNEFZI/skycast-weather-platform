@@ -27,6 +27,8 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .pathMatchers("/eureka/**", "/actuator/health/**").permitAll()
                         .pathMatchers(HttpMethod.GET, "/api/irrigation/cultures", "/api/irrigation/cultures/**").permitAll()
+                        .pathMatchers(HttpMethod.GET, "/cities/*/restrictions").authenticated()
+                        .pathMatchers(HttpMethod.GET, "/cities", "/cities/**", "/locations/**", "/api/locations/**").permitAll()
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()))
                 .build();
