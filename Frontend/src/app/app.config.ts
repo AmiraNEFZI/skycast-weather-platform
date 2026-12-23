@@ -6,6 +6,7 @@ import { DEMO_CONFIG, LOCAL_DEMO_CONFIG } from './core/config/demo-config';
 import { PreferencesData } from './features/favorites/data/preferences';
 import { RemotePreferencesData } from './features/favorites/data/remote-preferences';
 import { ACCOUNT_DEFAULT_CITY } from './features/locations/data/active-city-store';
+import { LOCATIONS_BACKEND } from './features/locations/data/location-config';
 import { authInterceptor } from './core/auth/auth-interceptor';
 import { KeycloakService } from './core/auth/keycloak-service';
 import { AUTH_MODE } from './core/config/api-config';
@@ -25,5 +26,6 @@ export const appConfig: ApplicationConfig = {
     // Mode Keycloak : les favoris et préférences viennent de MS4 ; mode démo : données locales.
     ...(AUTH_MODE === 'keycloak' ? [{ provide: PreferencesData, useExisting: RemotePreferencesData }] : []),
     { provide: ACCOUNT_DEFAULT_CITY, useFactory: () => inject(PreferencesData).defaultCity },
+    { provide: LOCATIONS_BACKEND, useValue: AUTH_MODE === 'keycloak' ? 'api' : 'demo' },
   ],
 };
