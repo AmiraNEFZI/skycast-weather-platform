@@ -1,7 +1,9 @@
 package com.skycast.favoritespreferences.controller;
 
+import com.skycast.favoritespreferences.dto.CityDto;
 import com.skycast.favoritespreferences.dto.FavoriteDTO;
 import com.skycast.favoritespreferences.service.FavoriteService;
+import com.skycast.favoritespreferences.service.LocationService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -21,6 +23,7 @@ import java.util.List;
 public class FavoriteController {
     
     private final FavoriteService favoriteService;
+    private final LocationService locationService;
     
     /**
      * GET /api/users/me/favorites
@@ -54,6 +57,16 @@ public class FavoriteController {
     public ResponseEntity<FavoriteDTO> getFavoriteById(@PathVariable String favoriteId) {
         FavoriteDTO favorite = favoriteService.getFavoriteById(favoriteId);
         return ResponseEntity.ok(favorite);
+    }
+    
+    /**
+     * GET /api/users/me/favorites/city/{cityId}
+     * Demonstration de l'appel synchrone MS4 -> MS1 (OpenFeign)
+     * Returns 404 if the city does not exist, 503 if MS1 is down
+     */
+    @GetMapping("/city/{cityId}")
+    public ResponseEntity<CityDto> getCityFromMs1(@PathVariable Long cityId) {
+        return ResponseEntity.ok(locationService.getCity(cityId));
     }
     
     /**

@@ -1,13 +1,9 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { map } from 'rxjs';
-import { demoProfiles } from '../../core/session/session-provider';
 import { PreferencesData } from '../favorites/data/preferences';
 import { CatalogStore } from '../locations/data/city-catalog';
 import { AdminCityFilter } from './admin-city-filter';
 import { AdminTable, AdminTableConfig, columns, removeAction, yesNo } from './admin-table';
-
-const accounts = demoProfiles.flatMap(({ session }) => session.role === 'user'
-  ? [{ value: session.accountId, label: session.name }] : []);
 
 @Component({
   imports: [AdminCityFilter, AdminTable],
@@ -17,7 +13,7 @@ const accounts = demoProfiles.flatMap(({ session }) => session.role === 'user'
       <div class="form-buttons">
         <label>Compte <select #account class="field" (change)="owner.set(account.value)">
           <option value="">Tous les comptes</option>
-          @for (choice of accounts; track choice.value) { <option [value]="choice.value">{{ choice.label }}</option> }
+          @for (choice of accounts(); track choice.value) { <option [value]="choice.value">{{ choice.label }}</option> }
         </select></label>
         <app-admin-city-filter [(value)]="city" [all]="true" />
       </div>
@@ -30,12 +26,13 @@ const accounts = demoProfiles.flatMap(({ session }) => session.role === 'user'
 export class AccountsAdminPage {
   private readonly data = inject(PreferencesData);
   private readonly catalog = inject(CatalogStore);
-  protected readonly accounts = accounts;
+  protected readonly accounts = this.data.accounts;
   protected readonly owner = signal('');
   protected readonly city = signal('');
   protected readonly favorites = computed<AdminTableConfig>(() => {
     const owner = this.owner();
     const filter = this.city();
+    const accounts = this.accounts();
     const cities = this.catalog.publicCities();
     const find = (id: string) => cities.find((city) => city.id === id);
     return {
@@ -43,9 +40,10 @@ export class AccountsAdminPage {
       columns: columns(['account', 'Compte'], ['cityName', 'Ville'], ['alias', 'Alias'], ['isDefault', 'Par défaut']),
       fields: [
         { key: 'owner', label: 'Compte', choices: accounts, initial: owner, readonlyOnEdit: true },
-        { key: 'cityId', label: 'Ville', choices: cities.map((city) => ({ value: city.id, label: city.name })), initial: filter },
+        { key: 'cityId', label: 'Ville', choices: cities.map((city) => ({ value: city.id, label: city.name })), initial: filter, readonlyOnEdit: this.data.remote },
         { key: 'alias', label: 'Alias', optional: true },
-        { key: 'isDefault', label: 'Définir par défaut', choices: yesNo, initial: false },
+        // MS4 laisse chaque utilisateur choisir lui-même son favori par défaut.
+        ...(this.data.remote ? [] : [{ key: 'isDefault', label: 'Définir par défaut', choices: yesNo, initial: false }]),
       ],
       load: () => this.data.adminList(owner, filter).pipe(map((rows) => rows.map((row) => ({
         id: row.id, label: `${row.cityName} · ${accounts.find((entry) => entry.value === row.owner)?.label}`,
@@ -65,7 +63,7 @@ export class AccountsAdminPage {
 
   protected readonly preferences = computed<AdminTableConfig | undefined>(() => {
     const owner = this.owner();
-    const account = accounts.find((row) => row.value === owner);
+    const account = this.accounts().find((row) => row.value === owner);
     if (!account) return undefined;
     const temperatures = [{ value: 'C', label: 'Celsius' }, { value: 'F', label: 'Fahrenheit' }];
     const winds = [{ value: 'kmh', label: 'km/h' }, { value: 'ms', label: 'm/s' }, { value: 'mph', label: 'mph' }];

@@ -1,4 +1,4 @@
-import { computed, inject, Injectable, signal } from '@angular/core';
+import { computed, inject, Injectable, Signal, signal } from '@angular/core';
 import { Theme } from '../../../core/config/demo-config';
 import { AdminMock } from '../../../core/session/admin-mock';
 import { demoProfiles, SESSION } from '../../../core/session/session-provider';
@@ -19,25 +19,30 @@ export interface Preferences {
 export const defaults: Preferences = { temperature: 'C', wind: 'kmh', language: 'fr', theme: 'light' };
 
 export interface Favorite { id: string; owner: string; cityId: CityId; cityName: string; alias: string; isDefault: boolean }
+export interface AccountChoice { value: string; label: string }
 interface SavedPreference { owner: string; value: Preferences }
 
 @Injectable({ providedIn: 'root' })
 export class PreferencesData {
-  private readonly session = inject(SESSION);
+  protected readonly session = inject(SESSION);
   private readonly mock = inject(UserMock);
-  private readonly admin = inject(AdminMock);
-  private readonly catalog = inject(CatalogStore);
+  protected readonly admin = inject(AdminMock);
+  protected readonly catalog = inject(CatalogStore);
   private readonly favorites = demoRecords<Favorite>('favorites', [
     { id: 'favorite-tunis', owner: demoAccounts.amel, cityId: demoCities.tunis, cityName: 'Tunis', alias: 'Maison', isDefault: true },
     { id: 'favorite-sousse', owner: demoAccounts.karim, cityId: demoCities.sousse, cityName: 'Sousse', alias: 'Côte', isDefault: true },
   ]);
   private readonly preferences = demoRecords<SavedPreference>('preferences', []);
+  /** true quand les données viennent de MS4 (voir RemotePreferencesData). */
+  readonly remote: boolean = false;
+  readonly accounts: Signal<readonly AccountChoice[]> = signal(demoProfiles.flatMap(({ session }) =>
+    session.role === 'user' ? [{ value: session.accountId, label: session.name }] : []));
   readonly revision = signal(0);
-  readonly current = computed(() => {
+  readonly current: Signal<Preferences | undefined> = computed(() => {
     const account = this.session.current();
     return account.role === 'user' ? this.preferences.rows().find((row) => row.owner === account.accountId)?.value : undefined;
   });
-  readonly defaultCity = computed(() => {
+  readonly defaultCity: Signal<CityId | null> = computed(() => {
     const account = this.session.current();
     return account.role === 'user' ? this.favorites.rows().find((row) => row.owner === account.accountId && row.isDefault)?.cityId ?? null : null;
   });

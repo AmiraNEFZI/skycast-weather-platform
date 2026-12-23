@@ -1,5 +1,6 @@
 package com.skycast.favoritespreferences.service;
 
+import com.skycast.favoritespreferences.dto.CityDto;
 import com.skycast.favoritespreferences.dto.FavoriteDTO;
 import com.skycast.favoritespreferences.entity.Favorite;
 import com.skycast.favoritespreferences.event.FavoriteAddedEvent;
@@ -69,10 +70,8 @@ public class FavoriteService {
                 "Favorite already exists for this city (userId: " + userId + ", cityId: " + dto.getCityId() + ")");
         }
         
-        // Validate cityId with MS1 (desactivable tant que MS1 n'existe pas)
-        if (validateCityWithMs1) {
-            locationService.validateCity(dto.getCityId());
-        }
+        // Appel synchrone a MS1 : la ville doit exister (sinon 404)
+        String cityName = resolveCityName(dto);
         
         // Check max favorites limit
         long count = favoriteRepository.countByUserId(userId);
@@ -90,7 +89,7 @@ public class FavoriteService {
         Favorite favorite = Favorite.builder()
             .userId(userId)
             .cityId(dto.getCityId())
-            .cityName(dto.getCityName())
+            .cityName(cityName)
             .country(dto.getCountry())
             .alias(dto.getAlias())
             .position(position)
@@ -112,6 +111,18 @@ public class FavoriteService {
             .build());
 
         return toDTO(saved);
+    }
+    
+    /**
+     * Demande la ville a MS1 et renvoie son nom officiel.
+     * Si la verification est desactivee, garde le nom envoye par le client.
+     */
+    private String resolveCityName(FavoriteDTO dto) {
+        if (!validateCityWithMs1) {
+            return dto.getCityName();
+        }
+        CityDto city = locationService.getCity(dto.getCityId());
+        return city.name();
     }
     
     /**
@@ -211,10 +222,8 @@ public class FavoriteService {
                 "Favorite already exists for this city (userId: " + userId + ", cityId: " + dto.getCityId() + ")");
         }
         
-        // Validate cityId with MS1 (desactivable tant que MS1 n'existe pas)
-        if (validateCityWithMs1) {
-            locationService.validateCity(dto.getCityId());
-        }
+        // Appel synchrone a MS1 : la ville doit exister (sinon 404)
+        String cityName = resolveCityName(dto);
         
         // Check max favorites limit
         long count = favoriteRepository.countByUserId(userId);
@@ -230,7 +239,7 @@ public class FavoriteService {
         Favorite favorite = Favorite.builder()
             .userId(userId)
             .cityId(dto.getCityId())
-            .cityName(dto.getCityName())
+            .cityName(cityName)
             .country(dto.getCountry())
             .alias(dto.getAlias())
             .position(position)
@@ -248,6 +257,15 @@ public class FavoriteService {
     public List<FavoriteDTO> getFavoritesForUser(String userId) {
         List<Favorite> favorites = favoriteRepository.findByUserIdOrderByPositionAsc(userId);
         return favorites.stream().map(this::toDTO).collect(Collectors.toList());
+    }
+    
+    /**
+     * Admin: Get a specific favorite for a user
+     */
+    public FavoriteDTO getFavoriteForUser(String userId, String id) {
+        Favorite favorite = favoriteRepository.findByIdAndUserId(id, userId)
+            .orElseThrow(() -> new FavoriteNotFoundException("Favorite not found with id: " + id));
+        return toDTO(favorite);
     }
     
     /**
@@ -341,6 +359,7 @@ public class FavoriteService {
     private FavoriteDTO toDTO(Favorite favorite) {
         return FavoriteDTO.builder()
             .id(favorite.getId())
+            .userId(favorite.getUserId())
             .cityId(favorite.getCityId())
             .cityName(favorite.getCityName())
             .country(favorite.getCountry())

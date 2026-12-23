@@ -1,6 +1,7 @@
 package com.skycast.favoritespreferences.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
@@ -18,6 +19,10 @@ import java.time.LocalDateTime;
 public class FavoriteDTO {
     
     private String id;  // Changed from Long to String for MongoDB ObjectId
+
+    // Lecture seule : permet a l'admin de savoir a qui appartient le favori
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private String userId;
     
     @NotNull(message = "cityId is required")
     private Long cityId;
