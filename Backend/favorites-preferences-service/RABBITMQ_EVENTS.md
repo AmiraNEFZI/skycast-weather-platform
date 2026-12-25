@@ -1,4 +1,4 @@
-# Événements RabbitMQ — MS4 ↔ MS5
+# Événements RabbitMQ — MS4 ↔ MS5, MS1 → MS4
 
 Contrat d'échange entre **MS4 (Favorites & Preferences)** et **MS5 (Notification & Alert)**.
 
@@ -9,6 +9,7 @@ Contrat d'échange entre **MS4 (Favorites & Preferences)** et **MS5 (Notificatio
 ```
 MS4 ──(favorite.added)──► [skycast.events] ──► queue de MS5 ──► MS5
 MS5 ──(alert.created)───► [skycast.events] ──► ms4.alert-created.queue ──► MS4
+MS1 ──(location.deleted)► [skycast.events] ──► ms4.location-deleted.queue ──► MS4
 ```
 
 ## 1. `favorite.added` — publié par MS4, à consommer par MS5
@@ -43,6 +44,19 @@ Envoyé par MS5 après avoir créé une alerte pour la ville favorite.
 **À faire côté MS5 :** `rabbitTemplate.convertAndSend("skycast.events", "alert.created", event)`.
 
 **Ce que fait MS4 en le recevant :** il met le favori `favoriteId` à `alertsEnabled = true` et enregistre `alertId`.
+
+## 3. `location.deleted` — publié par MS1, consommé par MS4
+
+Envoyé par MS1 quand un admin supprime une ville (contrat : `Backend/location-service/MS1_CONSUMER_CONTRACT.md`).
+
+| Champ | Type | Exemple |
+|-------|------|---------|
+| cityId | Long | `6` |
+| villeId | String | `"6"` |
+| cityName | String | `"Sfax"` |
+| occurredAt | Instant (ISO-8601) | `"2026-12-19T21:58:12Z"` |
+
+**Ce que fait MS4 en le recevant :** il supprime les favoris de cette ville chez tous les utilisateurs (positions et favori par défaut recalculés) et vide `defaultCityId` dans les préférences.
 
 ## Configuration utile côté MS5
 

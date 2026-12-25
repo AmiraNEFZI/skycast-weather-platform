@@ -44,7 +44,8 @@ public class MongoConfig {
         
         try {
             // Index on userId for fast queries
-            indexOps.ensureIndex(new Index("userId", Sort.Direction.ASC));
+            // Same name as the one created by @Indexed in Favorite, otherwise MongoDB rejects it and the next indexes are skipped
+            indexOps.ensureIndex(new Index("userId", Sort.Direction.ASC).named("userId"));
             
             // Index on userId + position for ordering
             indexOps.ensureIndex(

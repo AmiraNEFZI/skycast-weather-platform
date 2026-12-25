@@ -5,10 +5,12 @@ import com.skycast.favoritespreferences.entity.UserPreferences;
 import com.skycast.favoritespreferences.repository.UserPreferencesRepository;
 import com.skycast.favoritespreferences.security.JwtUtil;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -17,6 +19,10 @@ public class UserPreferencesService {
     
     private final UserPreferencesRepository preferencesRepository;
     private final JwtUtil jwtUtil;
+    private final LocationService locationService;
+
+    @Value("${ms1.location-service.validation-enabled:true}")
+    private boolean validateCityWithMs1;
     
     /**
      * Get user preferences
@@ -94,11 +100,26 @@ public class UserPreferencesService {
                 .notificationsEnabled(true)
                 .build());
         
+        checkCityExists(cityId, prefs.getDefaultCityId());
         prefs.setDefaultCityId(cityId);
         prefs.setUpdatedAt(LocalDateTime.now());
         
         UserPreferences updated = preferencesRepository.save(prefs);
         return toDTO(updated);
+    }
+    
+    /**
+     * City deleted in MS1 : clear it where it was the default city.
+     * No JWT here : called by the RabbitMQ consumer. Returns the number of updated preferences.
+     */
+    public int clearDeletedDefaultCity(Long cityId) {
+        List<UserPreferences> preferences = preferencesRepository.findByDefaultCityId(cityId);
+        preferences.forEach(prefs -> {
+            prefs.setDefaultCityId(null);
+            prefs.setUpdatedAt(LocalDateTime.now());
+            preferencesRepository.save(prefs);
+        });
+        return preferences.size();
     }
     
     /**
@@ -157,6 +178,7 @@ public class UserPreferencesService {
         }
         
         if (dto.getDefaultCityId() != null) {
+            checkCityExists(dto.getDefaultCityId(), prefs.getDefaultCityId());
             prefs.setDefaultCityId(dto.getDefaultCityId());
         }
         
@@ -174,6 +196,17 @@ public class UserPreferencesService {
     }
     
     // Validation helpers
+
+    /**
+     * Appel synchrone a MS1 : une nouvelle ville par defaut doit exister (sinon 404, rien n'est enregistre).
+     * Pas d'appel si la ville ne change pas.
+     */
+    private void checkCityExists(Long newCityId, Long currentCityId) {
+        if (validateCityWithMs1 && newCityId != null && !newCityId.equals(currentCityId)) {
+            locationService.getCity(newCityId);
+        }
+    }
+
     private void validateTemperatureUnit(String unit) {
         if (!unit.matches("celsius|fahrenheit")) {
             throw new IllegalArgumentException("Invalid temperatureUnit: " + unit);

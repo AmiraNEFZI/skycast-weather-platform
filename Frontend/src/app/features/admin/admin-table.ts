@@ -27,6 +27,8 @@ export interface AdminTableConfig {
   createLabel?: string;
   editLabel?: string;
   actions?: readonly AdminAction[];
+  /** Traduction des textes communs du tableau (français par défaut). */
+  text?: (french: string) => string;
 }
 
 @Component({
@@ -40,17 +42,21 @@ export interface AdminTableConfig {
           <button #add type="button" class="button" [disabled]="write.busy()" (click)="open(editor, add)">{{ label }}</button>
         }
       </div>
-      @if (write.error() && !draft()) { <p role="alert" class="error-text">{{ write.error() }}</p> }
-      @if (write.done()) { <p role="status">Modification enregistrée.</p> }
+      @if (write.error() && !draft()) { <p role="alert" class="error-text">{{ text(write.error()) }}</p> }
+      @if (write.done()) { <p role="status">{{ text('Modification enregistrée.') }}</p> }
       @let result = rows.state();
-      <app-content-state [status]="result.status" emptyMessage="Aucun élément pour ces filtres." (retry)="rows.retry()">
+      @if (result.status === 'error') {
+        <p class="error-text" role="alert">{{ text('Le chargement a échoué.') }}</p>
+        <button class="button button-secondary" type="button" (click)="rows.retry()">{{ text('Réessayer') }}</button>
+      } @else {
+      <app-content-state [status]="result.status" [loadingMessage]="text('Chargement…')" [emptyMessage]="text('Aucun élément pour ces filtres.')">
         @if (result.value; as items) {
-          <p class="scroll-hint muted">Faites défiler le tableau pour voir toutes les données.</p>
+          <p class="scroll-hint muted">{{ text('Faites défiler le tableau pour voir toutes les données.') }}</p>
           <div class="admin-scroll" role="region" [attr.aria-label]="config().title" tabindex="0">
             <table>
               <thead><tr>
                 @for (column of config().columns; track column.key) { <th scope="col">{{ column.label }}</th> }
-                @if (config().editLabel || config().actions?.length) { <th class="action-column" scope="col">Actions</th> }
+                @if (config().editLabel || config().actions?.length) { <th class="action-column" scope="col">{{ text('Actions') }}</th> }
               </tr></thead>
               <tbody>
                 @for (row of items; track row.id) {
@@ -83,8 +89,10 @@ export interface AdminTableConfig {
           </div>
         }
       </app-content-state>
+      }
     </section>
     <app-modal #editor [label]="draft()?.row ? config().editLabel ?? config().title : config().createLabel ?? config().title"
+      [closeLabel]="text('Fermer')"
       (closed)="draft.set(undefined)">
       @if (draft(); as editing) {
         <form class="profile-form" [formGroup]="editing.form" (ngSubmit)="save(editor, editing.row)">
@@ -92,7 +100,7 @@ export interface AdminTableConfig {
             <label>{{ field.label }}
               @if (field.choices) {
                 <select class="field" [formControlName]="field.key">
-                  <option value="">Choisir…</option>
+                  <option value="">{{ text('Choisir…') }}</option>
                   @for (choice of field.choices; track choice.value) { <option [value]="choice.value">{{ choice.label }}</option> }
                 </select>
               } @else if (field.type === 'textarea') {
@@ -102,16 +110,16 @@ export interface AdminTableConfig {
               }
             </label>
           }
-          @if (write.error()) { <p role="alert" class="error-text">{{ write.error() }}</p> }
-          <button type="submit" class="button" [disabled]="editing.form.invalid || write.busy()">Enregistrer</button>
+          @if (write.error()) { <p role="alert" class="error-text">{{ text(write.error()) }}</p> }
+          <button type="submit" class="button" [disabled]="editing.form.invalid || write.busy()">{{ text('Enregistrer') }}</button>
         </form>
       }
     </app-modal>
-    <app-modal #confirmation label="Confirmer l’action" closeLabel="Annuler" (closed)="pending.set(undefined)">
+    <app-modal #confirmation [label]="text('Confirmer l’action')" [closeLabel]="text('Annuler')" (closed)="pending.set(undefined)">
       @if (pending(); as request) {
         <p>{{ request.message }}</p>
         <button class="button" type="button" [disabled]="write.busy()"
-          (click)="confirmation.close(); write.run(request.action.run(request.row))">Confirmer</button>
+          (click)="confirmation.close(); write.run(request.action.run(request.row))">{{ text('Confirmer') }}</button>
       }
     </app-modal>
   `,
@@ -173,8 +181,10 @@ export class AdminTable {
     modal.show(trigger);
   }
 
+  protected text(french: string): string { return this.config().text?.(french) ?? french; }
+
   protected display(value: Cell): string {
-    if (typeof value === 'boolean') return value ? 'Oui' : 'Non';
+    if (typeof value === 'boolean') return this.text(value ? 'Oui' : 'Non');
     return value === '' || value == null ? '—' : String(value);
   }
 }

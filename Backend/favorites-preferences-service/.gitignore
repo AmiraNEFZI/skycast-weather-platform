@@ -23,7 +23,6 @@ dependency-reduced-pom.xml
 .DS_Store
 Thumbs.db
 
-# Spring Boot
-application*.properties
-application*.yml
-!application.yml
+# Spring Boot : application.properties est partage (sans mot de passe), les variantes locales restent privees
+application-*.properties
+application-*.yml

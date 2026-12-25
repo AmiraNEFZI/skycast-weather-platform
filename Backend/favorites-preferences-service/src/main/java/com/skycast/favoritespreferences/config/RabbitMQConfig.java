@@ -14,6 +14,7 @@ import org.springframework.context.annotation.Configuration;
  *
  *  MS4 PRODUCER : publie "favorite.added" sur l'exchange skycast.events
  *  MS4 CONSUMER : ecoute ms4.alert-created.queue (routing key "alert.created", publie par MS5)
+ *  MS4 CONSUMER : ecoute ms4.location-deleted.queue (routing key "location.deleted", publie par MS1)
  *
  * Chaque microservice declare uniquement SA propre queue (celle qu'il consomme).
  * La queue de MS5 est declaree par MS5. Voir RABBITMQ_EVENTS.md.
@@ -31,6 +32,10 @@ public class RabbitMQConfig {
     public static final String ALERT_CREATED_ROUTING_KEY = "alert.created";
     public static final String ALERT_CREATED_QUEUE = "ms4.alert-created.queue";
 
+    // Evenement publie par MS1, consomme par MS4
+    public static final String LOCATION_DELETED_ROUTING_KEY = "location.deleted";
+    public static final String LOCATION_DELETED_QUEUE = "ms4.location-deleted.queue";
+
     @Bean
     public TopicExchange skycastExchange() {
         return new TopicExchange(EXCHANGE, true, false);
@@ -44,6 +49,16 @@ public class RabbitMQConfig {
     @Bean
     public Binding alertCreatedBinding(Queue alertCreatedQueue, TopicExchange skycastExchange) {
         return BindingBuilder.bind(alertCreatedQueue).to(skycastExchange).with(ALERT_CREATED_ROUTING_KEY);
+    }
+
+    @Bean
+    public Queue locationDeletedQueue() {
+        return new Queue(LOCATION_DELETED_QUEUE, true);
+    }
+
+    @Bean
+    public Binding locationDeletedBinding(Queue locationDeletedQueue, TopicExchange skycastExchange) {
+        return BindingBuilder.bind(locationDeletedQueue).to(skycastExchange).with(LOCATION_DELETED_ROUTING_KEY);
     }
 
     /**

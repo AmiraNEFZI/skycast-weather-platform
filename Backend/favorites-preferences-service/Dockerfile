@@ -1,34 +1,22 @@
-# Build stage
-FROM maven:3.9.4-eclipse-temurin-17 as builder
-
+# syntax=docker/dockerfile:1
+# ---------- Etape 1 : generation du .jar (equivalent de "mvn clean install") ----------
+FROM maven:3.9-eclipse-temurin-17 AS builder
 WORKDIR /app
-
-# Copy pom.xml
 COPY pom.xml .
-
-# Download dependencies
-RUN mvn dependency:go-offline
-
-# Copy source code
 COPY src ./src
+# Le cache garde les dependances Maven entre deux builds
+RUN --mount=type=cache,target=/root/.m2,id=skycast-m2,sharing=locked \
+    mvn -B -ntp clean package -DskipTests
 
-# Build application
-RUN mvn clean package -DskipTests
-
-# Runtime stage
+# ---------- Etape 2 : image finale, legere (JRE seulement) ----------
 FROM eclipse-temurin:17-jre-alpine
-
 WORKDIR /app
+COPY --from=builder /app/target/favorites-preferences-service-1.0.0.jar app.jar
 
-# Copy JAR from builder
-COPY --from=builder /app/target/favorites-preferences-service-1.0.0.jar .
-
-# Expose port
 EXPOSE 8084
 
-# Health check
-HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://localhost:8084/health || exit 1
+# Le context-path de MS4 est /api
+HEALTHCHECK --interval=10s --timeout=5s --start-period=240s --retries=10 \
+  CMD wget -q -O /dev/null http://127.0.0.1:8084/api/health || exit 1
 
-# Run application
-ENTRYPOINT ["java", "-jar", "favorites-preferences-service-1.0.0.jar"]
+ENTRYPOINT ["java", "-jar", "app.jar"]

@@ -9,10 +9,12 @@ import { DemoConflict, owned, UserMock } from '../../../core/session/user-mock';
 import { CityId } from '../../locations/location';
 import { CatalogStore } from '../../locations/data/city-catalog';
 
+export type Language = 'fr' | 'en';
+
 export interface Preferences {
   temperature: 'C' | 'F';
   wind: 'kmh' | 'ms' | 'mph';
-  language: 'fr';
+  language: Language;
   theme: Theme;
 }
 
@@ -152,6 +154,13 @@ export class PreferencesData {
     return this.mock.run((owner) => {
       const existing = this.preferences.rows().find((row) => row.owner === owner)?.value ?? defaults;
       this.saveFor(owner, { ...existing, theme });
+    });
+  }
+
+  saveLanguage(language: Language) {
+    return this.mock.run((owner) => {
+      const existing = this.preferences.rows().find((row) => row.owner === owner)?.value ?? defaults;
+      this.saveFor(owner, { ...existing, language });
     });
   }
 

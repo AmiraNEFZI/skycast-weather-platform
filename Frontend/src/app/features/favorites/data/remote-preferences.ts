@@ -6,7 +6,7 @@ import { API_BASE_URL } from '../../../core/config/api-config';
 import { Theme } from '../../../core/config/demo-config';
 import { PrivateAccess, SessionAccessError } from '../../../core/session/private-access';
 import { CityId } from '../../locations/location';
-import { AccountChoice, defaults, Favorite, Preferences, PreferencesData } from './preferences';
+import { AccountChoice, defaults, Favorite, Language, Preferences, PreferencesData } from './preferences';
 
 /** Favori renvoyé par MS4 (FavoriteDTO). */
 interface FavoriteDto {
@@ -119,6 +119,11 @@ export class RemotePreferencesData extends PreferencesData {
       .pipe(map((dto) => this.saved.set(fromDto(dto))));
   }
 
+  override saveLanguage(language: Language): Observable<void> {
+    return this.call('user', this.http.put<PreferencesDto>(MY_PREFERENCES, { language }))
+      .pipe(map((dto) => this.saved.set(fromDto(dto))));
+  }
+
   // --- Admin : favoris et préférences de tous les comptes ---
 
   override adminList(owner: string, city: CityId): Observable<Favorite[]> {
@@ -215,7 +220,10 @@ function readable(error: unknown): unknown {
 }
 
 function fromDto(dto: PreferencesDto): Preferences {
-  return { temperature: dto.temperatureUnit === 'fahrenheit' ? 'F' : 'C', wind: dto.windSpeedUnit, language: 'fr', theme: dto.theme };
+  return {
+    temperature: dto.temperatureUnit === 'fahrenheit' ? 'F' : 'C', wind: dto.windSpeedUnit,
+    language: dto.language === 'en' ? 'en' : 'fr', theme: dto.theme,
+  };
 }
 
 function toDto(value: Preferences): PreferencesDto {

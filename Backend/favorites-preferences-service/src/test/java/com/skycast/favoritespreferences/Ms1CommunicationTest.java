@@ -104,9 +104,10 @@ class Ms1CommunicationTest {
     }
 
     @Test
-    void existingCityIsAddedWithTheNameFromMs1() throws Exception {
+    void existingCityIsAddedWithTheNameAndCountryFromMs1() throws Exception {
         addFavorite(1).andExpect(status().isCreated())
-                .andExpect(jsonPath("$.cityName").value("Tunis"));
+                .andExpect(jsonPath("$.cityName").value("Tunis"))
+                .andExpect(jsonPath("$.country").value("TN"));
     }
 
     @Test
@@ -137,7 +138,7 @@ class Ms1CommunicationTest {
     private ResultActions addFavorite(long cityId) throws Exception {
         return mvc.perform(post("/users/me/favorites")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"cityId\":" + cityId + ",\"cityName\":\"faux nom\",\"position\":1}"));
+                .content("{\"cityId\":" + cityId + ",\"cityName\":\"faux nom\",\"country\":\"faux pays\",\"position\":1}"));
     }
 
     /** /cities/1 -> ville, /cities/404 -> 404, /cities/502 -> JSON casse, /cities/503 -> connexion coupee */
@@ -151,7 +152,7 @@ class Ms1CommunicationTest {
                     return;
                 }
                 String json = id.equals("502") ? "{not json"
-                        : "{\"id\":1,\"name\":\"Tunis\",\"latitude\":36.8,\"longitude\":10.18,\"countryId\":1,\"timezoneId\":1}";
+                        : "{\"id\":1,\"name\":\"Tunis\",\"latitude\":36.8,\"longitude\":10.18,\"countryId\":1,\"countryCode\":\"TN\",\"country\":\"Tunisie\",\"timezoneId\":1}";
                 byte[] body = json.getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().add("Content-Type", "application/json");
                 exchange.sendResponseHeaders(id.equals("404") ? 404 : 200, body.length);

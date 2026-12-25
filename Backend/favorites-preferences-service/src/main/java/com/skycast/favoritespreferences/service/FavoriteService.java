@@ -71,7 +71,7 @@ public class FavoriteService {
         }
         
         // Appel synchrone a MS1 : la ville doit exister (sinon 404)
-        String cityName = resolveCityName(dto);
+        CityDto city = resolveCity(dto);
         
         // Check max favorites limit
         long count = favoriteRepository.countByUserId(userId);
@@ -89,8 +89,8 @@ public class FavoriteService {
         Favorite favorite = Favorite.builder()
             .userId(userId)
             .cityId(dto.getCityId())
-            .cityName(cityName)
-            .country(dto.getCountry())
+            .cityName(city.name())
+            .country(city.countryCode())
             .alias(dto.getAlias())
             .position(position)
             .isDefault(isDefault)
@@ -114,15 +114,14 @@ public class FavoriteService {
     }
     
     /**
-     * Demande la ville a MS1 et renvoie son nom officiel.
-     * Si la verification est desactivee, garde le nom envoye par le client.
+     * Demande la ville a MS1 : le nom et le pays enregistres sont ceux de MS1.
+     * Si la verification est desactivee, garde le nom et le pays envoyes par le client.
      */
-    private String resolveCityName(FavoriteDTO dto) {
+    private CityDto resolveCity(FavoriteDTO dto) {
         if (!validateCityWithMs1) {
-            return dto.getCityName();
+            return new CityDto(dto.getCityId(), dto.getCityName(), null, null, null, dto.getCountry(), null);
         }
-        CityDto city = locationService.getCity(dto.getCityId());
-        return city.name();
+        return locationService.getCity(dto.getCityId());
     }
     
     /**
@@ -184,9 +183,24 @@ public class FavoriteService {
         Favorite favorite = favoriteRepository.findByIdAndUserId(id, userId)
             .orElseThrow(() -> new FavoriteNotFoundException("Favorite not found with id: " + id));
         
-        boolean wasDefault = favorite.getIsDefault();
+        deleteAndReorder(favorite);
+    }
+    
+    /**
+     * City deleted in MS1 : remove it from the favorites of every user.
+     * No JWT here : called by the RabbitMQ consumer. Returns the number of removed favorites.
+     */
+    public int removeFavoritesOfDeletedCity(Long cityId) {
+        List<Favorite> favorites = favoriteRepository.findByCityId(cityId);
+        favorites.forEach(this::deleteAndReorder);
+        return favorites.size();
+    }
+    
+    private void deleteAndReorder(Favorite favorite) {
+        String userId = favorite.getUserId();
+        boolean wasDefault = Boolean.TRUE.equals(favorite.getIsDefault());
         
-        favoriteRepository.deleteById(id);
+        favoriteRepository.deleteById(favorite.getId());
         
         // Reorder remaining favorites
         List<Favorite> remaining = favoriteRepository.findByUserIdOrderByPositionAsc(userId);
@@ -223,7 +237,7 @@ public class FavoriteService {
         }
         
         // Appel synchrone a MS1 : la ville doit exister (sinon 404)
-        String cityName = resolveCityName(dto);
+        CityDto city = resolveCity(dto);
         
         // Check max favorites limit
         long count = favoriteRepository.countByUserId(userId);
@@ -239,8 +253,8 @@ public class FavoriteService {
         Favorite favorite = Favorite.builder()
             .userId(userId)
             .cityId(dto.getCityId())
-            .cityName(cityName)
-            .country(dto.getCountry())
+            .cityName(city.name())
+            .country(city.countryCode())
             .alias(dto.getAlias())
             .position(position)
             .isDefault(isDefault)
