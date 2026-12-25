@@ -7,7 +7,7 @@ import { City } from '../../features/locations/location';
 import { ReviewEdits } from '../../features/weather/data/review-edits';
 import { DEMO_NOW } from '../config/demo-clock';
 import { DEMO_CONFIG, LOCAL_DEMO_CONFIG } from '../config/demo-config';
-import { MockSessionProvider } from './session-provider';
+import { MockSessionProvider, SESSION } from './session-provider';
 
 const tunis: City = { id: '1', name: 'Tunis', country: 'Tunisie', latitude: 36.8, longitude: 10.18, timezone: 'Africa/Tunis' };
 const now = new Date('2026-11-27T00:00:00Z');
@@ -23,6 +23,7 @@ describe('Parcours utilisateur simulés', () => {
     TestBed.configureTestingModule({ providers: [
       { provide: DEMO_CONFIG, useValue: { ...LOCAL_DEMO_CONFIG, responseDelayMs: 2 } },
       { provide: DEMO_NOW, useValue: now },
+      { provide: SESSION, useExisting: MockSessionProvider },
     ] });
     TestBed.inject(MockSessionProvider).select('amel');
   });

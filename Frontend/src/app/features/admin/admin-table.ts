@@ -85,7 +85,7 @@ export interface AdminTableConfig {
       </app-content-state>
     </section>
     <app-modal #editor [label]="draft()?.row ? config().editLabel ?? config().title : config().createLabel ?? config().title"
-      (closed)="draft.set(undefined)">
+      [hideClose]="true" (closed)="draft.set(undefined)">
       @if (draft(); as editing) {
         <form class="profile-form" [formGroup]="editing.form" (ngSubmit)="save(editor, editing.row)">
           @for (field of config().fields; track field.key) {
@@ -103,15 +103,22 @@ export interface AdminTableConfig {
             </label>
           }
           @if (write.error()) { <p role="alert" class="error-text">{{ write.error() }}</p> }
-          <button type="submit" class="button" [disabled]="editing.form.invalid || write.busy()">Enregistrer</button>
+          <div class="dialog-actions">
+            <button type="button" class="button button-secondary" (click)="editor.close()">Fermer</button>
+            <button type="submit" class="button" [disabled]="editing.form.invalid || write.busy()">Enregistrer</button>
+          </div>
         </form>
       }
     </app-modal>
-    <app-modal #confirmation label="Confirmer l’action" closeLabel="Annuler" (closed)="pending.set(undefined)">
+    <app-modal #confirmation label="Confirmer l’action" closeLabel="Annuler" [hideClose]="true"
+      (closed)="pending.set(undefined)">
       @if (pending(); as request) {
         <p>{{ request.message }}</p>
-        <button class="button" type="button" [disabled]="write.busy()"
-          (click)="confirmation.close(); write.run(request.action.run(request.row))">Confirmer</button>
+        <div class="dialog-actions">
+          <button class="button button-secondary" type="button" (click)="confirmation.close()">Annuler</button>
+          <button class="button" type="button" [disabled]="write.busy()"
+            (click)="confirmation.close(); write.run(request.action.run(request.row))">Confirmer</button>
+        </div>
       }
     </app-modal>
   `,
