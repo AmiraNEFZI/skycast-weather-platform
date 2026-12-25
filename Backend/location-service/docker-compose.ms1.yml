@@ -1,0 +1,43 @@
+# Bloc compose MS1 à envoyer à l'intégrateur (ne pas éditer le compose commun).
+# À fusionner dans le docker-compose.yml de la plateforme ; les variables ont des
+# valeurs par défaut surchargeables via .env (voir .env.example).
+services:
+  ms1:
+    image: ${MS1_IMAGE:-your-dockerhub-account/skycast-ms1:1.0}
+    container_name: skycast-ms1
+    ports:
+      - "${MS1_PORT:-8081}:8081"
+    environment:
+      DB_URL: ${MS1_DB_URL:-jdbc:postgresql://ms1-postgres:5432/skycast_location}
+      DB_USERNAME: ${MS1_DB_USERNAME:-postgres}
+      DB_PASSWORD: ${MS1_DB_PASSWORD:-postgres}
+      RABBITMQ_HOST: ${RABBITMQ_HOST:-rabbitmq}
+      RABBITMQ_PORT: ${RABBITMQ_PORT:-5672}
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      EUREKA_URL: ${EUREKA_URL:-http://eureka:8761/eureka/}
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://keycloak:8180/realms/SkyCast}
+      KEYCLOAK_JWK_SET_URI: ${KEYCLOAK_JWK_SET_URI:-http://keycloak:8180/realms/SkyCast/protocol/openid-connect/certs}
+    depends_on:
+      ms1-postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  ms1-postgres:
+    image: postgres:16-alpine
+    container_name: skycast-ms1-postgres
+    environment:
+      POSTGRES_DB: ${MS1_DB_NAME:-skycast_location}
+      POSTGRES_USER: ${MS1_DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${MS1_DB_PASSWORD:-postgres}
+    volumes:
+      - ms1-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  ms1-pgdata:
