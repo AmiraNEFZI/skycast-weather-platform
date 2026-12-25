@@ -12,7 +12,7 @@ import java.time.ZoneOffset;
 public class AirQualityMapper {
 
     public ReleveAirQualityUV fromOpenMeteo(
-            Integer villeId,
+            long villeId,
             OpenMeteoResponse response) {
 
         if (response == null

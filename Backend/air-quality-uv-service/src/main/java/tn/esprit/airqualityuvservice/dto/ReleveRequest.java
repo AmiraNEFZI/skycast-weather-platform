@@ -10,7 +10,7 @@ public class ReleveRequest {
 
     @NotNull(message = "L'identifiant de la ville est obligatoire")
     @Positive(message = "L'identifiant de la ville doit etre positif")
-    private Integer villeId;
+    private Long villeId;
 
     @NotNull(message = "Le timestamp est obligatoire")
     @PastOrPresent(message = "Le timestamp ne peut pas etre futur")

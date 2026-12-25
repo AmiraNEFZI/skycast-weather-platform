@@ -13,7 +13,7 @@ import java.time.Instant;
 @AllArgsConstructor
 public class ReleveAirQualityUV {
 
-    private Integer villeId;
+    private Long villeId;
 
     private Instant timestamp;
 

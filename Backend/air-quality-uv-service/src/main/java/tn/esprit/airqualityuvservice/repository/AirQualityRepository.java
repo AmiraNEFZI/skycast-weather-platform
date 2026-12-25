@@ -38,7 +38,7 @@ public class AirQualityRepository {
     }
 
     public Optional<ReleveAirQualityUV> findLatestByVilleId(
-            Integer villeId) {
+            Long villeId) {
 
         String flux = """
             from(bucket: "air_quality_uv")
@@ -87,7 +87,7 @@ public class AirQualityRepository {
     }
 
     public List<ReleveAirQualityUV> findHistoryByVilleId(
-            Integer villeId, int hours) {
+            Long villeId, int hours) {
 
         if (hours <= 0 || hours > 720) {
             throw new IllegalArgumentException(
@@ -139,7 +139,7 @@ public class AirQualityRepository {
         save(releve);
     }
 
-    public void delete(Integer villeId, Instant timestamp) {
+    public void delete(Long villeId, Instant timestamp) {
 
         OffsetDateTime start =
                 timestamp.atOffset(ZoneOffset.UTC);
@@ -160,7 +160,7 @@ public class AirQualityRepository {
         );
     }
 
-    public Optional<Double> calculateAverageAqi(Integer villeId) {
+    public Optional<Double> calculateAverageAqi(Long villeId) {
 
         String flux = """
             from(bucket: "air_quality_uv")
@@ -190,7 +190,7 @@ public class AirQualityRepository {
     }
 
     public Optional<ReleveAirQualityUV> findByVilleIdAndTimestamp(
-            Integer villeId, Instant timestamp) {
+            Long villeId, Instant timestamp) {
 
         String flux = """
             from(bucket: "air_quality_uv")

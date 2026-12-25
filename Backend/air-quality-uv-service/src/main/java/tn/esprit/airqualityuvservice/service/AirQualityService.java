@@ -15,6 +15,18 @@ import tn.esprit.airqualityuvservice.client.dto.OpenMeteoResponse;
 import tn.esprit.airqualityuvservice.mapper.AirQualityMapper;
 import java.util.List;
 import java.util.Optional;
+import tn.esprit.airqualityuvservice.client.LocationClient;
+import tn.esprit.airqualityuvservice.client.dto.VilleDto;
+import feign.FeignException;
+import feign.RetryableException;
+import feign.codec.DecodeException;
+import tn.esprit.airqualityuvservice.messaging.AirQualityEvent;
+import tn.esprit.airqualityuvservice.messaging.AirQualityPublisher;
+import java.util.UUID;
+import org.springframework.amqp.AmqpException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import java.nio.charset.StandardCharsets;
 
 @Service
 public class AirQualityService {
@@ -22,21 +34,29 @@ public class AirQualityService {
     private final AirQualityRepository repository;
     private final OpenMeteoClient openMeteoClient;
     private final AirQualityMapper mapper;
+    private final LocationClient locationClient;
+    private final AirQualityPublisher publisher;
 
+    private static final Logger log =
+            LoggerFactory.getLogger(AirQualityService.class);
     @Value("${air-quality.cache.ttl-minutes}")
     private long cacheTtlMinutes;
 
     public AirQualityService(
             AirQualityRepository repository,
             OpenMeteoClient openMeteoClient,
-            AirQualityMapper mapper) {
+            AirQualityMapper mapper,
+            LocationClient locationClient,
+            AirQualityPublisher publisher) {
 
         this.repository = repository;
         this.openMeteoClient = openMeteoClient;
         this.mapper = mapper;
+        this.locationClient = locationClient;
+        this.publisher = publisher;
     }
 
-    public Optional<ReleveAirQualityUV> getCurrent(Integer villeId) {
+    public Optional<ReleveAirQualityUV> getCurrent(Long villeId) {
 
         validateVilleId(villeId);
 
@@ -44,7 +64,7 @@ public class AirQualityService {
     }
 
     public List<ReleveAirQualityUV> getHistory(
-            Integer villeId, int hours) {
+            Long villeId, int hours) {
 
         validateVilleId(villeId);
 
@@ -57,20 +77,147 @@ public class AirQualityService {
         return repository.findHistoryByVilleId(villeId, hours);
     }
 
-    public Optional<Double> getAverageAqi(Integer villeId) {
+    public Optional<Double> getAverageAqi(Long villeId) {
 
         validateVilleId(villeId);
 
         return repository.calculateAverageAqi(villeId);
     }
 
-    private void validateVilleId(Integer villeId) {
+    private void validateVilleId(Long villeId) {
 
         if (villeId == null || villeId <= 0) {
             throw new IllegalArgumentException(
                     "L'identifiant de la ville doit etre positif."
             );
         }
+    }
+
+
+    private String generateEventId(ReleveAirQualityUV releve) {
+
+        String eventKey = releve.getVilleId()
+                + "|" + releve.getTimestamp()
+                + "|" + releve.getUsAqi()
+                + "|" + releve.getPm25()
+                + "|" + releve.getPm10()
+                + "|" + releve.getUvIndex();
+
+        return UUID.nameUUIDFromBytes(
+                eventKey.getBytes(StandardCharsets.UTF_8)
+        ).toString();
+    }
+
+    private void publishAirQualityEvent(ReleveAirQualityUV releve) {
+
+        AirQualityEvent evenement = new AirQualityEvent(
+                generateEventId(releve),
+                releve.getVilleId(),
+                releve.getTimestamp().toString(),
+                releve.getUsAqi(),
+                releve.getPm25(),
+                releve.getPm10(),
+                releve.getUvIndex()
+        );
+
+        try {
+
+            publisher.envoyerMesures(evenement);
+
+        } catch (AmqpException | IllegalArgumentException e) {
+
+            log.error(
+                    "Echec de publication RabbitMQ pour la ville {}",
+                    releve.getVilleId(),
+                    e
+            );
+        }
+    }
+
+    private VilleDto getVille(Long villeId) {
+
+        validateVilleId(villeId);
+
+        VilleDto ville;
+
+        try {
+            ville = locationClient.findById(villeId);
+        } catch (FeignException.NotFound e) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Ville introuvable dans MS1",
+                    e
+            );
+
+        } catch (DecodeException e) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_GATEWAY,
+                    "Reponse invalide du service de localisation",
+                    e
+            );
+
+        } catch (RetryableException e) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Service de localisation indisponible",
+                    e
+            );
+
+        } catch (FeignException e) {
+
+            if (e.status() == 503) {
+                throw new ResponseStatusException(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "Service de localisation indisponible",
+                        e
+                );
+            }
+
+            if (e.status() == 409) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Conflit retourne par le service de localisation",
+                        e
+                );
+            }
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_GATEWAY,
+                    "Erreur de communication avec MS1",
+                    e
+            );
+        }
+
+        if (ville == null
+                || ville.latitude() == null
+                || ville.longitude() == null
+                || !Double.isFinite(ville.latitude())
+                || !Double.isFinite(ville.longitude())
+                || ville.latitude() < -90
+                || ville.latitude() > 90
+                || ville.longitude() < -180
+                || ville.longitude() > 180) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_GATEWAY,
+                    "Coordonnees geographiques invalides dans MS1"
+            );
+        }
+
+        return ville;
+    }
+    public ReleveAirQualityUV sync(Long villeId) {
+
+        VilleDto ville = getVille(villeId);
+
+        return sync(
+                villeId,
+                ville.latitude(),
+                ville.longitude()
+        );
     }
 
     private boolean isFresh(ReleveAirQualityUV releve) {
@@ -84,10 +231,9 @@ public class AirQualityService {
                 && !releve.getTimestamp().isAfter(now)
                 && releve.getTimestamp().isAfter(limite);
     }
+
     public ReleveAirQualityUV getCurrentOrSync(
-            Integer villeId,
-            double latitude,
-            double longitude) {
+            Long villeId) {
 
         validateVilleId(villeId);
 
@@ -108,7 +254,7 @@ public class AirQualityService {
 
         try {
 
-            return sync(villeId, latitude, longitude);
+            return sync(villeId);
 
         } catch (ResponseStatusException e) {
 
@@ -125,6 +271,7 @@ public class AirQualityService {
             throw e;
         }
     }
+
     public ReleveAirQualityUV createReleve(ReleveRequest request) {
 
         validateVilleId(request.getVilleId());
@@ -167,7 +314,7 @@ public class AirQualityService {
     }
 
     public ReleveAirQualityUV updateReleve(
-            Integer villeId,
+            Long villeId,
             Instant timestamp,
             ReleveRequest request) {
 
@@ -206,7 +353,7 @@ public class AirQualityService {
         return releve;
     }
 
-    public void deleteReleve(Integer villeId, Instant timestamp) {
+    public void deleteReleve(Long villeId, Instant timestamp) {
 
         validateVilleId(villeId);
 
@@ -223,7 +370,7 @@ public class AirQualityService {
     }
 
     public ReleveAirQualityUV sync(
-            Integer villeId,
+            Long villeId,
             double latitude,
             double longitude) {
 
@@ -232,15 +379,13 @@ public class AirQualityService {
         if (!Double.isFinite(latitude)
                 || latitude < -90 || latitude > 90) {
 
-            throw new IllegalArgumentException(
-                    "Latitude invalide");
+            throw new IllegalArgumentException("Latitude invalide");
         }
 
         if (!Double.isFinite(longitude)
                 || longitude < -180 || longitude > 180) {
 
-            throw new IllegalArgumentException(
-                    "Longitude invalide");
+            throw new IllegalArgumentException("Longitude invalide");
         }
 
         // 1. Recuperer les donnees depuis Open-Meteo
@@ -263,10 +408,13 @@ public class AirQualityService {
         ReleveAirQualityUV releve =
                 mapper.fromOpenMeteo(villeId, response);
 
-        // 3. Enregistrer le releve dans InfluxDB
+        // 3. Enregistrer dans InfluxDB
         repository.save(releve);
 
-        // 4. Retourner le releve
+        // 4. Publier un evenement RabbitMQ
+        publishAirQualityEvent(releve);
+
+        // 5. Retourner le releve
         return releve;
     }
 }

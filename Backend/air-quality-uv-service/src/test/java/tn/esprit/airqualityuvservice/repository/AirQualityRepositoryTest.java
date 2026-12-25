@@ -29,7 +29,7 @@ class AirQualityRepositoryTest {
 
             ReleveAirQualityUV releve =
                     ReleveAirQualityUV.builder()
-                            .villeId(999999)
+                            .villeId(999999L)
                             .timestamp(Instant.now())
                             .usAqi(45)
                             .pm25(12.5)
@@ -62,13 +62,13 @@ class AirQualityRepositoryTest {
                     new AirQualityRepository(client);
 
             Optional<ReleveAirQualityUV> resultat =
-                    repository.findLatestByVilleId(999999);
+                    repository.findLatestByVilleId(999999L);
 
             assertTrue(resultat.isPresent());
 
             ReleveAirQualityUV releve = resultat.get();
 
-            assertEquals(999999, releve.getVilleId());
+            assertEquals(999999L, releve.getVilleId());
             assertEquals(45, releve.getUsAqi());
 
             System.out.println(releve);
@@ -98,7 +98,7 @@ class AirQualityRepositoryTest {
 
                 ReleveAirQualityUV releve =
                         ReleveAirQualityUV.builder()
-                                .villeId(999998)
+                                .villeId(999998L)
                                 .timestamp(now.minus(i, ChronoUnit.HOURS))
                                 .usAqi(40 + i * 10)
                                 .pm25(12.5)
@@ -111,7 +111,7 @@ class AirQualityRepositoryTest {
             }
 
             List<ReleveAirQualityUV> historique =
-                    repository.findHistoryByVilleId(999998, 24);
+                    repository.findHistoryByVilleId(999998L, 24);
 
             assertTrue(historique.size() >= 3);
 
@@ -125,7 +125,7 @@ class AirQualityRepositoryTest {
 
             for (ReleveAirQualityUV releve : historique) {
 
-                assertEquals(999998, releve.getVilleId());
+                assertEquals(999998L, releve.getVilleId());
 
                 System.out.println(releve);
             }
@@ -154,7 +154,7 @@ class AirQualityRepositoryTest {
 
             ReleveAirQualityUV releve =
                     ReleveAirQualityUV.builder()
-                            .villeId(999997)
+                            .villeId(999997L)
                             .timestamp(timestamp)
                             .usAqi(45)
                             .pm25(12.5)
@@ -173,7 +173,7 @@ class AirQualityRepositoryTest {
             repository.update(releve);
 
             ReleveAirQualityUV resultat =
-                    repository.findLatestByVilleId(999997)
+                    repository.findLatestByVilleId(999997L)
                             .orElseThrow();
 
             assertEquals(65, resultat.getUsAqi());
@@ -206,7 +206,7 @@ class AirQualityRepositoryTest {
 
             ReleveAirQualityUV releve =
                     ReleveAirQualityUV.builder()
-                            .villeId(999996)
+                            .villeId(999996L)
                             .timestamp(timestamp)
                             .usAqi(45)
                             .pm25(12.5)
@@ -220,18 +220,18 @@ class AirQualityRepositoryTest {
 
             // 2. Vérifier son existence
             assertTrue(
-                    repository.findHistoryByVilleId(999996, 24)
+                    repository.findHistoryByVilleId(999996L, 24)
                             .stream()
                             .anyMatch(r ->
                                     timestamp.equals(r.getTimestamp()))
             );
 
             // 3. Supprimer
-            repository.delete(999996, timestamp);
+            repository.delete(999996L, timestamp);
 
             // 4. Vérifier sa disparition
             assertFalse(
-                    repository.findHistoryByVilleId(999996, 24)
+                    repository.findHistoryByVilleId(999996L, 24)
                             .stream()
                             .anyMatch(r ->
                                     timestamp.equals(r.getTimestamp()))
@@ -266,7 +266,7 @@ class AirQualityRepositoryTest {
 
                 ReleveAirQualityUV releve =
                         ReleveAirQualityUV.builder()
-                                .villeId(999995)
+                                .villeId(999995L)
                                 .timestamp(now.minus(
                                         i + 1, ChronoUnit.HOURS))
                                 .usAqi(valeurs[i])
@@ -280,7 +280,7 @@ class AirQualityRepositoryTest {
             }
 
             Optional<Double> moyenne =
-                    repository.calculateAverageAqi(999995);
+                    repository.calculateAverageAqi(999995L);
 
             assertTrue(moyenne.isPresent());
 
@@ -311,7 +311,7 @@ class AirQualityRepositoryTest {
 
             ReleveAirQualityUV releve =
                     ReleveAirQualityUV.builder()
-                            .villeId(999994)
+                            .villeId(999994L)
                             .timestamp(timestamp)
                             .usAqi(55)
                             .pm25(12.5)
@@ -325,7 +325,7 @@ class AirQualityRepositoryTest {
             // Cas 1 : relevé existant
             Optional<ReleveAirQualityUV> resultat =
                     repository.findByVilleIdAndTimestamp(
-                            999994, timestamp);
+                            999994L, timestamp);
 
             assertTrue(resultat.isPresent());
             assertEquals(55, resultat.get().getUsAqi());
@@ -334,19 +334,19 @@ class AirQualityRepositoryTest {
             // Cas 2 : timestamp incorrect
             assertTrue(
                     repository.findByVilleIdAndTimestamp(
-                                    999994, timestamp.plusSeconds(10))
+                                    999994L, timestamp.plusSeconds(10))
                             .isEmpty()
             );
 
             // Cas 3 : ville incorrecte
             assertTrue(
                     repository.findByVilleIdAndTimestamp(
-                                    888888, timestamp)
+                                    888888L, timestamp)
                             .isEmpty()
             );
 
             // Nettoyage du relevé de test
-            repository.delete(999994, timestamp);
+            repository.delete(999994L, timestamp);
 
             System.out.println("Les trois cas sont valides !");
         }

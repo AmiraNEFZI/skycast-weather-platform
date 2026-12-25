@@ -9,6 +9,7 @@ import tn.esprit.airqualityuvservice.model.ReleveAirQualityUV;
 import tn.esprit.airqualityuvservice.service.AirQualityService;
 import java.time.Instant;
 import java.util.List;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 
 @RestController
 @RequestMapping("/api/air-quality")
@@ -22,7 +23,7 @@ public class AirQualityController {
 
     @GetMapping("/current/{villeId}")
     public ResponseEntity<ReleveAirQualityUV> getCurrent(
-            @PathVariable Integer villeId) {
+            @PathVariable Long villeId) {
 
         return service.getCurrent(villeId)
                 .map(ResponseEntity::ok)
@@ -32,7 +33,7 @@ public class AirQualityController {
 
     @GetMapping("/history/{villeId}")
     public ResponseEntity<List<ReleveAirQualityUV>> getHistory(
-            @PathVariable Integer villeId,
+            @PathVariable Long villeId,
             @RequestParam(defaultValue = "24") int hours) {
 
         return ResponseEntity.ok(
@@ -42,7 +43,7 @@ public class AirQualityController {
 
     @GetMapping("/average/{villeId}")
     public ResponseEntity<Double> getAverageAqi(
-            @PathVariable Integer villeId) {
+            @PathVariable Long villeId) {
 
         return service.getAverageAqi(villeId)
                 .map(ResponseEntity::ok)
@@ -50,6 +51,7 @@ public class AirQualityController {
                         ResponseEntity.notFound().build());
     }
 
+    @SecurityRequirement(name = "bearerAuth")
     @PostMapping("/releves")
     public ResponseEntity<ReleveAirQualityUV> createReleve(
             @Valid @RequestBody ReleveRequest request) {
@@ -62,9 +64,10 @@ public class AirQualityController {
                 .body(releve);
     }
 
+    @SecurityRequirement(name = "bearerAuth")
     @PutMapping("/releves/{villeId}/{timestamp}")
     public ResponseEntity<ReleveAirQualityUV> updateReleve(
-            @PathVariable Integer villeId,
+            @PathVariable Long villeId,
             @PathVariable Instant timestamp,
             @Valid @RequestBody ReleveRequest request) {
 
@@ -73,20 +76,20 @@ public class AirQualityController {
         );
     }
 
+    @SecurityRequirement(name = "bearerAuth")
     @PostMapping("/sync/{villeId}")
     public ResponseEntity<ReleveAirQualityUV> sync(
-            @PathVariable Integer villeId,
-            @RequestParam double latitude,
-            @RequestParam double longitude) {
+            @PathVariable Long villeId) {
 
         return ResponseEntity.ok(
-                service.sync(villeId, latitude, longitude)
+                service.sync(villeId)
         );
     }
 
+    @SecurityRequirement(name = "bearerAuth")
     @DeleteMapping("/releves/{villeId}/{timestamp}")
     public ResponseEntity<Void> deleteReleve(
-            @PathVariable Integer villeId,
+            @PathVariable Long villeId,
             @PathVariable Instant timestamp) {
 
         service.deleteReleve(villeId, timestamp);
@@ -96,13 +99,10 @@ public class AirQualityController {
 
     @GetMapping("/current/{villeId}/auto")
     public ResponseEntity<ReleveAirQualityUV> getCurrentOrSync(
-            @PathVariable Integer villeId,
-            @RequestParam double latitude,
-            @RequestParam double longitude) {
+            @PathVariable Long villeId) {
 
         return ResponseEntity.ok(
-                service.getCurrentOrSync(
-                        villeId, latitude, longitude)
+                service.getCurrentOrSync(villeId)
         );
     }
 }
