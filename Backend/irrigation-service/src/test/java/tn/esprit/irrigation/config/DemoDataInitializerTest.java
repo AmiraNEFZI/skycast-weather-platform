@@ -18,10 +18,12 @@ import tn.esprit.irrigation.repository.RestrictionIrrigationRepository;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.lenient;
 
 @ExtendWith(MockitoExtension.class)
 class DemoDataInitializerTest {
@@ -58,8 +60,35 @@ class DemoDataInitializerTest {
     @Test
     void run_premierPassage_cree4Parcelles12Irrigations2Restrictions() {
         // Arrange
-        when(parcelleRepository.findAll()).thenReturn(Collections.emptyList());
-        when(cultureRepository.findAll()).thenReturn(Arrays.asList(tomate, createPommeDeTerre(), createMais(), createBle()));
+        List<Culture> cultures = Arrays.asList(tomate, createPommeDeTerre(), createMais(), createBle());
+        
+        // Premier appel findAll() retourne vide, puis retourne les parcelles créées
+        Parcelle p1 = createParcelle("[DEMO] Tomates – Tunis");
+        p1.setId(1L);
+        Parcelle p2 = createParcelle("[DEMO] Pommes de terre – Sousse");
+        p2.setId(2L);
+        Parcelle p3 = createParcelle("[DEMO] Maïs – Sfax");
+        p3.setId(3L);
+        Parcelle p4 = createParcelle("[DEMO] Blé – Monastir");
+        p4.setId(4L);
+        
+        when(parcelleRepository.findAll())
+                .thenReturn(Collections.emptyList())  // 1er appel: vérif "[DEMO] Tomates – Tunis"
+                .thenReturn(Collections.emptyList())  // 2ème appel: vérif "[DEMO] Pommes de terre – Sousse"
+                .thenReturn(Collections.emptyList())  // 3ème appel: vérif "[DEMO] Maïs – Sfax"
+                .thenReturn(Collections.emptyList())  // 4ème appel: vérif "[DEMO] Blé – Monastir"
+                .thenReturn(Arrays.asList(p1, p2, p3, p4));  // 5ème appel: récupérer pour créer irrigations
+        
+        // Retourner la liste de cultures à chaque appel (appelé 4 fois pour vérifier chaque culture)
+        when(cultureRepository.findAll()).thenAnswer(invocation -> cultures);
+        
+        // Faire retourner des Parcelles avec ID pour permettre la création d'irrigations
+        when(parcelleRepository.save(any(Parcelle.class))).thenAnswer(invocation -> {
+            Parcelle p = invocation.getArgument(0);
+            p.setId(System.currentTimeMillis()); // Simuler un ID généré
+            return p;
+        });
+        
         when(irrigationRepository.findByParcelleIdOrderByDateIrrigationDesc(anyLong()))
                 .thenReturn(Collections.emptyList());
         when(restrictionRepository.findAll()).thenReturn(Collections.emptyList());
@@ -82,7 +111,9 @@ class DemoDataInitializerTest {
         Parcelle p4 = createParcelle("[DEMO] Blé – Monastir");
         
         when(parcelleRepository.findAll()).thenReturn(Arrays.asList(p1, p2, p3, p4));
-        when(cultureRepository.findAll()).thenReturn(Collections.singletonList(tomate));
+        lenient().when(cultureRepository.findAll()).thenReturn(Collections.singletonList(tomate));
+        
+        // Les parcelles ont déjà des irrigations
         when(irrigationRepository.findByParcelleIdOrderByDateIrrigationDesc(anyLong()))
                 .thenReturn(Collections.singletonList(new Irrigation()));
         
@@ -137,8 +168,22 @@ class DemoDataInitializerTest {
     @Test
     void run_cultureManquante_parcelleIgnoree() {
         // Arrange - Cultures incomplètes
-        when(parcelleRepository.findAll()).thenReturn(Collections.emptyList());
+        Parcelle p1 = createParcelle("[DEMO] Tomates – Tunis");
+        p1.setId(1L);
+        
+        when(parcelleRepository.findAll())
+                .thenReturn(Collections.emptyList())  // 1er appel: vérifier si parcelles existent
+                .thenReturn(Collections.singletonList(p1));  // 2ème appel: récupérer pour créer irrigations
+        
         when(cultureRepository.findAll()).thenReturn(Collections.singletonList(tomate));
+        
+        // Faire retourner des Parcelles avec ID pour permettre la création d'irrigations
+        when(parcelleRepository.save(any(Parcelle.class))).thenAnswer(invocation -> {
+            Parcelle p = invocation.getArgument(0);
+            p.setId(System.currentTimeMillis()); // Simuler un ID généré
+            return p;
+        });
+        
         when(irrigationRepository.findByParcelleIdOrderByDateIrrigationDesc(anyLong()))
                 .thenReturn(Collections.emptyList());
         when(restrictionRepository.findAll()).thenReturn(Collections.emptyList());
@@ -158,6 +203,9 @@ class DemoDataInitializerTest {
         p.setUserId("demo-farmer");
         p.setProprietaireNom("Agriculteur démo");
         p.setCulture(tomate);
+        p.setDebitPompeM3h(30.0);
+        p.setSurfaceHa(1.0);
+        p.setModeIrrigation(tn.esprit.irrigation.enums.ModeIrrigation.GOUTTE);
         return p;
     }
 

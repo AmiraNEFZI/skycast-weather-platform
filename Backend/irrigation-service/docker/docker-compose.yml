@@ -1,0 +1,105 @@
+# SkyCast - MS2 irrigation-service : application multi-conteneurs
+# Lancer depuis ce dossier :  docker compose up --build
+services:
+  eureka-server:
+    build:
+      context: ../..
+      dockerfile: irrigation-service/docker/Dockerfile.eureka
+    image: ${DOCKERHUB_USER:-local}/skycast-eureka:1.0
+    container_name: skycast-eureka
+    ports:
+      - "8761:8761"
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka/
+
+  mysqldb:
+    image: mysql:8.0
+    container_name: skycast-mysql
+    restart: unless-stopped
+    ports:
+      - "3307:3306"
+    environment:
+      - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD:?Definissez MYSQL_ROOT_PASSWORD dans le fichier .env}
+      - MYSQL_DATABASE=skycast_irrigation
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: skycast-rabbitmq
+    restart: unless-stopped
+    ports:
+      - "5673:5672"
+      - "15673:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:${KEYCLOAK_VERSION:-26.8.2}
+    container_name: skycast-keycloak
+    restart: unless-stopped
+    command: start-dev --import-realm
+    environment:
+      - KC_BOOTSTRAP_ADMIN_USERNAME=${KEYCLOAK_ADMIN:?Definissez KEYCLOAK_ADMIN dans le fichier .env}
+      - KC_BOOTSTRAP_ADMIN_PASSWORD=${KEYCLOAK_ADMIN_PASSWORD:?Definissez KEYCLOAK_ADMIN_PASSWORD dans le fichier .env}
+      - KC_HOSTNAME_STRICT=false
+    ports:
+      - "8180:8080"
+    volumes:
+      - ../../../keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+      - keycloak-data:/opt/keycloak/data
+
+  irrigation:
+    build:
+      context: ..
+    image: ${DOCKERHUB_USER:-local}/skycast-irrigation:1.0
+    container_name: skycast-irrigation
+    restart: on-failure
+    ports:
+      - "9082:9082"
+    depends_on:
+      eureka-server:
+        condition: service_started
+      mysqldb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka/
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysqldb:3306/skycast_irrigation?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_ROOT_PASSWORD:?Definissez MYSQL_ROOT_PASSWORD dans le fichier .env}
+      - SPRING_RABBITMQ_HOST=rabbitmq
+      - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=${KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/SkyCast}
+      - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI=http://keycloak:8080/realms/SkyCast/protocol/openid-connect/certs
+
+  gateway:
+    build:
+      context: ../..
+      dockerfile: irrigation-service/docker/Dockerfile.gateway
+    image: ${DOCKERHUB_USER:-local}/skycast-gateway:1.0
+    container_name: skycast-gateway
+    restart: on-failure
+    ports:
+      - "8085:8085"
+    depends_on:
+      - eureka-server
+      - irrigation
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka/
+      - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=${KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/SkyCast}
+      - SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI=http://keycloak:8080/realms/SkyCast/protocol/openid-connect/certs
+
+volumes:
+  mysql-data:
+  keycloak-data:

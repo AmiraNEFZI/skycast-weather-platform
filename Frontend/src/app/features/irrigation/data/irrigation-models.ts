@@ -151,6 +151,7 @@ export interface PageResponse<T> {
 export interface ParcelleRequest {
   nom: string;
   villeId: string;
+  villeNom: string; // Nom de la ville (pour affichage côté backend si nécessaire)
   latitude: number;
   longitude: number;
   cultureId: number;

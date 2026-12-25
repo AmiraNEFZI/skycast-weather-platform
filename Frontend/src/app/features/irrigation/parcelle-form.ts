@@ -1,10 +1,11 @@
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { debounceTime, distinctUntilChanged, switchMap, of, catchError } from 'rxjs';
 import { IrrigationApi } from './data/irrigation-api';
 import { Culture, Parcelle, ParcelleRequest } from './data/irrigation-models';
 import { FormAction } from '../../shared/ui/form-action';
 import { CITY_CATALOG } from '../locations/data/city-catalog';
-import { remoteContent } from '../../shared/data/remote-content';
+import { City } from '../locations/location';
 
 @Component({
   selector: 'app-parcelle-form',
@@ -18,12 +19,33 @@ import { remoteContent } from '../../shared/data/remote-content';
 
       <label>
         Ville
-        <select class="field" formControlName="villeId" required (change)="onCityChange()">
-          <option value="">Choisir une ville…</option>
-          @for (city of cities(); track city.id) {
-            <option [value]="city.id">{{ city.name }}</option>
-          }
-        </select>
+        <input 
+          class="field" 
+          type="text" 
+          [value]="selectedCityName()" 
+          (input)="onCitySearchInput($event)" 
+          placeholder="Rechercher une ville (min. 2 caractères)..."
+          required
+        />
+        @if (citySearchQuery().length >= 2 && citySearchResults().length > 0) {
+          <ul class="city-results">
+            @for (city of citySearchResults(); track city.id) {
+              <li (click)="selectCity(city)" tabindex="0" (keydown.enter)="selectCity(city)">
+                <strong>{{ city.name }}</strong>
+                <span class="muted"> · {{ city.country }}</span>
+              </li>
+            }
+          </ul>
+        }
+        @if (citySearchQuery().length >= 2 && citySearchResults().length === 0 && !citySearchLoading()) {
+          <p class="muted" style="margin-top: 0.5rem; font-size: 0.85rem;">Aucune ville trouvée</p>
+        }
+        @if (citySearchLoading()) {
+          <p class="muted" style="margin-top: 0.5rem; font-size: 0.85rem;">Recherche en cours...</p>
+        }
+        @if (form.controls.villeId.invalid && form.controls.villeId.touched) {
+          <span class="error-text">Veuillez sélectionner une ville</span>
+        }
       </label>
 
       <label>
@@ -94,6 +116,29 @@ import { remoteContent } from '../../shared/data/remote-content';
       gap: 0.5rem;
       margin-top: 1rem;
     }
+    .city-results {
+      list-style: none;
+      margin: 0.5rem 0 0;
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: 0.25rem;
+      max-height: 200px;
+      overflow-y: auto;
+      background: var(--surface);
+    }
+    .city-results li {
+      padding: 0.5rem;
+      cursor: pointer;
+      border-bottom: 1px solid var(--line);
+    }
+    .city-results li:last-child {
+      border-bottom: none;
+    }
+    .city-results li:hover,
+    .city-results li:focus {
+      background: var(--hover-bg, #f5f5f5);
+      outline: none;
+    }
   `,
 })
 export class ParcelleForm {
@@ -109,9 +154,11 @@ export class ParcelleForm {
   protected readonly today = new Date().toISOString().split('T')[0];
   protected readonly editMode = computed(() => this.parcelle() !== null);
 
-  // Chargement des villes
-  private readonly citiesContent = remoteContent(signal(null), () => this.cityCatalog.search(''));
-  protected readonly cities = computed(() => this.citiesContent.state().value ?? []);
+  // Recherche de ville avec debounce
+  protected readonly citySearchQuery = signal('');
+  protected readonly citySearchResults = signal<readonly City[]>([]);
+  protected readonly citySearchLoading = signal(false);
+  protected readonly selectedCityName = signal('');
 
   protected readonly form = new FormGroup({
     nom: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(100)] }),
@@ -143,6 +190,19 @@ export class ParcelleForm {
           modeIrrigation: p.modeIrrigation,
           debitPompeM3h: p.debitPompeM3h,
         });
+        
+        // Charger le nom de la ville en mode édition
+        this.cityCatalog.find(p.villeId).subscribe({
+          next: (city) => {
+            if (city) {
+              this.selectedCityName.set(city.name);
+            }
+          },
+          error: () => {
+            // En cas d'erreur, afficher l'ID
+            this.selectedCityName.set(p.villeId);
+          }
+        });
       }
     });
 
@@ -156,15 +216,58 @@ export class ParcelleForm {
     });
   }
 
-  protected onCityChange(): void {
-    const villeId = this.form.controls.villeId.value;
-    const city = this.cities().find(c => c.id === villeId);
-    if (city) {
-      this.form.patchValue({
-        latitude: city.latitude,
-        longitude: city.longitude,
-      });
+  protected onCitySearchInput(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const query = input.value.trim();
+    this.citySearchQuery.set(query);
+    
+    // Réinitialiser la sélection si l'utilisateur modifie la recherche
+    if (query !== this.selectedCityName()) {
+      this.form.patchValue({ villeId: '', latitude: 0, longitude: 0 });
+      this.selectedCityName.set('');
     }
+    
+    // Ne rechercher que si au moins 2 caractères
+    if (query.length < 2) {
+      this.citySearchResults.set([]);
+      return;
+    }
+    
+    this.citySearchLoading.set(true);
+    
+    // Debounce de 300ms + recherche
+    of(query).pipe(
+      debounceTime(300),
+      distinctUntilChanged(),
+      switchMap(q => this.cityCatalog.search(q).pipe(
+        catchError(() => of([]))
+      ))
+    ).subscribe({
+      next: (cities) => {
+        this.citySearchResults.set(cities);
+        this.citySearchLoading.set(false);
+      },
+      error: () => {
+        this.citySearchResults.set([]);
+        this.citySearchLoading.set(false);
+      }
+    });
+  }
+
+  protected selectCity(city: City): void {
+    this.selectedCityName.set(city.name);
+    this.citySearchQuery.set('');
+    this.citySearchResults.set([]);
+    
+    // Remplir les champs du formulaire
+    this.form.patchValue({
+      villeId: city.id,
+      latitude: city.latitude,
+      longitude: city.longitude,
+    });
+    
+    // Marquer le champ comme touché pour la validation
+    this.form.controls.villeId.markAsTouched();
   }
 
   protected onSubmit(): void {
@@ -174,6 +277,7 @@ export class ParcelleForm {
     const request: ParcelleRequest = {
       nom: values.nom,
       villeId: values.villeId,
+      villeNom: this.selectedCityName(), // Nom de la ville sélectionnée
       latitude: values.latitude,
       longitude: values.longitude,
       cultureId: Number(values.cultureId),
