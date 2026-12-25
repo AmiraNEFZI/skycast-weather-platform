@@ -21,3 +21,10 @@ Variables nécessaires :
 ```powershell
 $env:INFLUXDB_TOKEN="TOKEN_INFLUXDB"
 $env:KEYCLOAK_ISSUER_URI="http://localhost:8080/realms/SkyCast"
+
+## Exécution Docker
+
+Construire l’image :
+
+```powershell
+docker build -t skycast-ms6:1.0 ./Backend/air-quality-uv-service
