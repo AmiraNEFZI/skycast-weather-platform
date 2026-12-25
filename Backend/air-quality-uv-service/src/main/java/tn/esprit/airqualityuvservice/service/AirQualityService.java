@@ -27,7 +27,8 @@ import org.springframework.amqp.AmqpException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import java.nio.charset.StandardCharsets;
-
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 @Service
 public class AirQualityService {
 

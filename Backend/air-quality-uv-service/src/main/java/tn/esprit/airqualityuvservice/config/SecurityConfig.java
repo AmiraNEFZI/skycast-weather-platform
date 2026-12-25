@@ -38,8 +38,7 @@ public class SecurityConfig {
                                 HttpMethod.GET,
                                 "/api/air-quality/current/**",
                                 "/api/air-quality/history/**",
-                                "/api/air-quality/average/**",
-                                "/api/air-quality/test-location/**"
+                                "/api/air-quality/average/**"
                         ).permitAll()
                         // Documentation Swagger / OpenAPI
                         .requestMatchers(
