@@ -30,6 +30,7 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.GET, "/api/forecasts/horaires/**").permitAll()
                         .pathMatchers(HttpMethod.GET, "/api/forecasts/quotidiennes/**").permitAll()
                         .pathMatchers(HttpMethod.GET, "/api/irrigation/cultures", "/api/irrigation/cultures/**").permitAll()
+                        // MS1 : lecture publique des villes, sauf les restrictions (token obligatoire)
                         .pathMatchers(HttpMethod.GET, "/cities/*/restrictions").authenticated()
                         .pathMatchers(HttpMethod.GET, "/cities", "/cities/**", "/locations/**", "/api/locations/**").permitAll()
                         .anyExchange().authenticated())

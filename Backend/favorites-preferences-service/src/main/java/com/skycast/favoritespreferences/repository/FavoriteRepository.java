@@ -49,6 +49,11 @@ public interface FavoriteRepository extends MongoRepository<Favorite, String> {
     Optional<Favorite> findByUserIdAndCityId(String userId, Long cityId);
     
     /**
+     * Find the favorites of every user for a city (city deleted in MS1)
+     */
+    List<Favorite> findByCityId(Long cityId);
+    
+    /**
      * Get max position for a user
      */
     @Query("{ 'userId': ?0 }")

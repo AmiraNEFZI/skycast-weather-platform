@@ -18,10 +18,13 @@ export class AdminMock {
     return this.access.run('admin', operation);
   }
 
+  /** Demande aux tableaux d'administration de recharger leurs données. */
+  touch(): void { this.version.update((value) => value + 1); }
+
   write<T>(operation: () => T) {
     return this.read(() => {
       const result = operation();
-      this.version.update((value) => value + 1);
+      this.touch();
       return result;
     });
   }

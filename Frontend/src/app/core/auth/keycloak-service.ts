@@ -60,6 +60,8 @@ export class KeycloakService {
   private updateSession(): void {
     const parsed = this.kc.tokenParsed;
     const newSession = sessionFromToken(parsed);
+    // Un simple rafraîchissement du jeton ne doit pas recharger les pages ouvertes.
+    if (JSON.stringify(newSession) === JSON.stringify(this.sessionSignal())) return;
     this.sessionSignal.set(newSession);
     this.transitionsSubject.next();
   }

@@ -1,0 +1,161 @@
+# SkyCast : MS4 (favorites-preferences-service) et tout ce dont il a besoin.
+#   docker compose up -d   (fichier genere par docker/generer-killercoda.sh)
+# Avant le premier lancement : copier .env.example en .env et remplir les mots de passe.
+# Les images sont nommees <compte Docker Hub>/skycast-...:1.0
+name: skycast
+
+services:
+  # ---------- Infrastructure ----------
+  mongodb:
+    image: mongo:7
+    container_name: skycast-mongodb
+    command: ["--wiredTigerCacheSizeGB", "0.25"]
+    ports:
+      - "27018:27017"      # 27017 est souvent deja pris par MongoDB en local
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?Copier .env.example en .env puis remplir}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Copier .env.example en .env puis remplir}
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: skycast-rabbitmq
+    ports:
+      - "5673:5672"        # 5672 / 15672 sont souvent deja pris par RabbitMQ en local
+      - "15673:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  postgres:                # base de MS1
+    image: postgres:16-alpine
+    container_name: skycast-postgres
+    environment:
+      POSTGRES_DB: skycast_location
+      POSTGRES_USER: ${POSTGRES_USER:?Copier .env.example en .env puis remplir}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copier .env.example en .env puis remplir}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d skycast_location"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  keycloak:
+    image: ${DOCKERHUB_USER:-dockeryassm}/skycast-keycloak:1.0
+    container_name: skycast-keycloak
+    command: start-dev --import-realm
+    ports:
+      - "8080:8080"
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:?Copier .env.example en .env puis remplir}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Copier .env.example en .env puis remplir}
+      KC_HOSTNAME_STRICT: "false"
+      JAVA_OPTS_KC_HEAP: "-Xms128m -Xmx512m"
+    volumes:
+      - keycloak-data:/opt/keycloak/data/h2
+    healthcheck:           # sain quand le realm SkyCast repond (pas de curl dans l'image)
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /realms/SkyCast HTTP/1.0\\r\\nHost: localhost:8080\\r\\n\\r\\n' >&3 && head -1 <&3 | grep -q 200"]
+      interval: 10s
+      timeout: 8s
+      retries: 10
+      start_period: 300s
+
+  # ---------- Microservices ----------
+  eureka-server:
+    image: ${DOCKERHUB_USER:-dockeryassm}/skycast-eureka:1.0
+    container_name: skycast-eureka
+    ports:
+      - "8761:8761"
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx256m"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8761/"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 180s
+
+  ms1-location:
+    image: ${DOCKERHUB_USER:-dockeryassm}/skycast-ms1-location:1.0
+    container_name: skycast-ms1
+    ports:
+      - "8081:8081"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx256m"
+      DB_URL: jdbc:postgresql://postgres:5432/skycast_location
+      DB_USERNAME: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/SkyCast/protocol/openid-connect/certs
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/cities/nearby?latitude=36.8&longitude=10.2"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 240s
+
+  ms4-favorites:
+    image: ${DOCKERHUB_USER:-dockeryassm}/skycast-ms4-favorites:1.0
+    container_name: skycast-ms4
+    ports:
+      - "8084:8084"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+      ms1-location:        # demarrage l'un apres l'autre : moins de RAM/CPU d'un coup
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx256m"
+      # Spring Boot 4 : la propriete s'appelle spring.mongodb.uri
+      SPRING_MONGODB_URI: mongodb://${MONGO_ROOT_USERNAME}:${MONGO_ROOT_PASSWORD}@mongodb:27017/skycast_favorites?authSource=admin
+      SPRING_RABBITMQ_HOST: rabbitmq
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      # Les cles sont lues par le reseau Docker ; l'issuer reste celui ecrit dans les tokens
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://localhost:8080/realms/SkyCast
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/SkyCast/protocol/openid-connect/certs
+
+  api-gateway:
+    image: ${DOCKERHUB_USER:-dockeryassm}/skycast-gateway:1.0
+    container_name: skycast-gateway
+    ports:
+      - "8085:8085"
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      ms4-favorites:
+        condition: service_healthy
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx256m"
+      EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://localhost:8080/realms/SkyCast
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/SkyCast/protocol/openid-connect/certs
+
+volumes:
+  mongo-data:
+  postgres-data:
+  keycloak-data:
