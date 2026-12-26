@@ -16,6 +16,7 @@ import type {
   Restriction,
   RestrictionRequest,
   StatsAdmin,
+  AdminParcelle,
 } from './irrigation-models';
 
 @Injectable({ providedIn: 'root' })
@@ -89,8 +90,14 @@ export class IrrigationApi {
   }
 
   // --- BILANS (user) ---
-  calculerBilan(parcelleId: number): Observable<Bilan> {
-    return this.http.post<Bilan>(`${this.baseUrl}/parcelles/${parcelleId}/bilans/calculer`, {}).pipe(
+  calculerBilan(parcelleId: number): Observable<Bilan[]> {
+    return this.http.post<Bilan[]>(`${this.baseUrl}/parcelles/${parcelleId}/bilans/calculer`, {}).pipe(
+      catchError((err) => throwError(() => toApiError(err))),
+    );
+  }
+
+  recalculerBilans(parcelleId: number): Observable<{ message: string; nbBilansRecalcules: number }> {
+    return this.http.post<{ message: string; nbBilansRecalcules: number }>(`${this.baseUrl}/parcelles/${parcelleId}/bilans/recalculer`, {}).pipe(
       catchError((err) => throwError(() => toApiError(err))),
     );
   }
@@ -132,6 +139,12 @@ export class IrrigationApi {
 
   deleteIrrigation(parcelleId: number, irrigationId: number): Observable<void> {
     return this.http.delete<void>(`${this.baseUrl}/parcelles/${parcelleId}/irrigations/${irrigationId}`).pipe(
+      catchError((err) => throwError(() => toApiError(err))),
+    );
+  }
+
+  updateIrrigation(parcelleId: number, irrigationId: number, irrigation: IrrigationRequest): Observable<Irrigation> {
+    return this.http.put<Irrigation>(`${this.baseUrl}/parcelles/${parcelleId}/irrigations/${irrigationId}`, irrigation).pipe(
       catchError((err) => throwError(() => toApiError(err))),
     );
   }
@@ -182,6 +195,15 @@ export class IrrigationApi {
   // --- ADMIN ---
   getStats(): Observable<StatsAdmin> {
     return this.http.get<StatsAdmin>(`${this.baseUrl}/admin/stats`).pipe(
+      catchError((err) => throwError(() => toApiError(err))),
+    );
+  }
+
+  getAdminParcelles(villeId?: string, statut?: string): Observable<AdminParcelle[]> {
+    let params = new HttpParams();
+    if (villeId) params = params.set('villeId', villeId);
+    if (statut) params = params.set('statut', statut);
+    return this.http.get<AdminParcelle[]>(`${this.baseUrl}/admin/parcelles`, { params }).pipe(
       catchError((err) => throwError(() => toApiError(err))),
     );
   }

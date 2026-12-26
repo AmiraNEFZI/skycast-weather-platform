@@ -1,6 +1,7 @@
 import { DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable } from 'rxjs';
+import { ApiError } from '../../core/auth/api-error';
 
 export class FormAction {
   private readonly destroy = inject(DestroyRef);
@@ -9,7 +10,7 @@ export class FormAction {
   readonly done = signal(false);
 
   run<T>(request: Observable<T>, success: (value: T) => void = () => {}): void {
-    if (this.busy()) return;
+    if (this.busy()) return; // Anti double envoi
     this.error.set('');
     this.done.set(false);
     this.busy.set(true);
@@ -17,7 +18,12 @@ export class FormAction {
       next: (value) => { this.done.set(true); success(value); },
       error: (error: unknown) => {
         this.busy.set(false);
-        this.error.set(error instanceof Error ? error.message : 'L’action a échoué.');
+        // Gestion spécifique pour 404 (suppression déjà effectuée)
+        if (error instanceof ApiError && error.status === 404) {
+          this.error.set('Déjà supprimée.');
+        } else {
+          this.error.set(error instanceof Error ? error.message : 'L\'action a échoué.');
+        }
       },
       complete: () => this.busy.set(false),
     });

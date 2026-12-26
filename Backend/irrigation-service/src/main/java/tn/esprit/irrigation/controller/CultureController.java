@@ -72,9 +72,10 @@ public class CultureController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Culture introuvable"));
 
         // Vérifier qu'aucune parcelle ne l'utilise
-        if (parcelleRepository.existsByCultureId(id)) {
+        long nbParcelles = parcelleRepository.countByCultureId(id);
+        if (nbParcelles > 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, 
-                    "Culture utilisée par des parcelles");
+                    "Culture utilisée par " + nbParcelles + " parcelle(s)");
         }
 
         cultureRepository.delete(culture);

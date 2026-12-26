@@ -1,0 +1,49 @@
+# Bloc compose MS2 à envoyer à l'intégrateur (ne pas éditer le compose commun).
+# À fusionner dans le docker-compose.yml de la plateforme ; les variables ont des
+# valeurs par défaut surchargeables via .env (voir .env.example).
+services:
+  irrigation:
+    image: ${MS2_IMAGE:-your-dockerhub-account/skycast-irrigation:1.0}
+    container_name: skycast-irrigation
+    ports:
+      - "${MS2_PORT:-9082}:9082"
+    environment:
+      SPRING_DATASOURCE_URL: ${MS2_DB_URL:-jdbc:mysql://ms2-mysql:3306/skycast_irrigation?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=UTC}
+      SPRING_DATASOURCE_USERNAME: ${MS2_DB_USERNAME:-root}
+      DB_PASSWORD: ${MS2_DB_PASSWORD}
+      SPRING_RABBITMQ_HOST: ${RABBITMQ_HOST:-rabbitmq}
+      SPRING_RABBITMQ_PORT: ${RABBITMQ_PORT:-5672}
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: ${EUREKA_URL:-http://eureka-server:8761/eureka/}
+      # L'issuer doit correspondre aux tokens obtenus depuis Windows (validation stricte de l'issuer).
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: ${KEYCLOAK_ISSUER_URI:-http://localhost:8180/realms/SkyCast}
+      # Les clés sont récupérées sur le réseau Docker via le port interne 8080 ; 8180 est exposé sur Windows.
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: ${KEYCLOAK_JWK_SET_URI:-http://keycloak:8080/realms/SkyCast/protocol/openid-connect/certs}
+      IRRIGATION_SEED_ENABLED: ${MS2_SEED_ENABLED:-false}
+      IRRIGATION_SEED_OWNER_ID: ${MS2_SEED_OWNER_ID:-demo-farmer}
+      IRRIGATION_SEED_OWNER_NAME: ${MS2_SEED_OWNER_NAME:-Agriculteur démo}
+      IRRIGATION_SEED_CITY_IDS: ${MS2_SEED_CITY_IDS:-1,2,6,3}
+    depends_on:
+      ms2-mysql:
+        condition: service_healthy
+    restart: unless-stopped
+
+  ms2-mysql:
+    image: mysql:8.0
+    container_name: skycast-ms2-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MS2_DB_PASSWORD}
+      MYSQL_DATABASE: ${MS2_DB_NAME:-skycast_irrigation}
+    volumes:
+      - ms2-mysqldata:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p$${MYSQL_ROOT_PASSWORD}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  ms2-mysqldata:
+

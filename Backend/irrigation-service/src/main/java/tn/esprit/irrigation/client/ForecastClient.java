@@ -1,36 +1,32 @@
 package tn.esprit.irrigation.client;
 
+import feign.FeignException;
+import feign.RetryableException;
+import feign.codec.DecodeException;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClient;
+import tn.esprit.irrigation.client.dto.PrevisionHoraireDto;
 
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
-import java.util.Map;
 
+/**
+ * Façade métier pour MS3 (forecast-service).
+ * Transforme les appels Feign en règle métier : probabilité de pluie max sur 24h.
+ * Dégradation gracieuse : retourne null en cas d'erreur (jamais d'exception).
+ */
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class ForecastClient {
 
-    private final String baseUrl;
-    private final boolean enabled;
-    private final RestClient restClient;
+    private final ForecastFeignClient feignClient;
 
-    public ForecastClient(
-            @Value("${ms3.base-url}") String baseUrl,
-            @Value("${ms3.enabled:false}") boolean enabled) {
-        this.baseUrl = baseUrl;
-        this.enabled = enabled;
-        
-        var factory = new org.springframework.http.client.SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(2000);
-        factory.setReadTimeout(3000);
-        
-        this.restClient = RestClient.builder()
-                .baseUrl(baseUrl)
-                .requestFactory(factory)
-                .build();
-    }
+    @Value("${ms3.enabled:false}")
+    private boolean enabled;
 
     /**
      * Récupère la probabilité de pluie maximale dans les prochaines 24h pour une ville.
@@ -43,40 +39,71 @@ public class ForecastClient {
         }
 
         try {
-            // GET /api/forecasts/horaires/{villeId}
-            Object response = restClient.get()
-                    .uri("/api/forecasts/horaires/{villeId}", villeId)
-                    .retrieve()
-                    .body(Object.class);
-
-            if (!(response instanceof List<?>)) {
-                log.warn("MS3 : réponse non-tableau pour villeId={}", villeId);
+            List<PrevisionHoraireDto> forecasts = feignClient.horaires(villeId);
+            
+            if (forecasts == null || forecasts.isEmpty()) {
+                log.debug("MS3 : aucune prévision pour villeId={}", villeId);
                 return null;
             }
 
-            @SuppressWarnings("unchecked")
-            List<Map<String, Object>> forecasts = (List<Map<String, Object>>) response;
+            // Filtrer les prévisions des 24 prochaines heures
+            LocalDateTime now = LocalDateTime.now();
+            LocalDateTime limite = now.plusHours(24);
+            LocalDateTime heureMoins1 = now.minusHours(1);  // tolérance d'1h dans le passé
+            
+            List<PrevisionHoraireDto> forecastsFiltrees = forecasts.stream()
+                    .filter(f -> {
+                        try {
+                            LocalDateTime dateHeure = LocalDateTime.parse(f.dateHeure(), 
+                                    DateTimeFormatter.ISO_LOCAL_DATE_TIME);
+                            return !dateHeure.isBefore(heureMoins1) && !dateHeure.isAfter(limite);
+                        } catch (Exception e) {
+                            log.debug("Date non parsable : {}", f.dateHeure());
+                            return false;
+                        }
+                    })
+                    .toList();
 
-            // Prendre les 24 premiers éléments
-            int limit = Math.min(24, forecasts.size());
-            double maxProba = 0.0;
+            // Si aucune date exploitable, prendre les 24 premiers éléments
+            List<PrevisionHoraireDto> aTraiter = forecastsFiltrees.isEmpty() 
+                    ? forecasts.stream().limit(24).toList() 
+                    : forecastsFiltrees;
 
-            for (int i = 0; i < limit; i++) {
-                Map<String, Object> forecast = forecasts.get(i);
-                Object probaObj = forecast.get("probabilitePluie");
-                
-                if (probaObj instanceof Number) {
-                    double proba = ((Number) probaObj).doubleValue();
-                    maxProba = Math.max(maxProba, proba);
-                }
+            if (aTraiter.isEmpty()) {
+                return null;
             }
 
+            // Calculer le max de probabilitePluie
+            double maxProba = aTraiter.stream()
+                    .map(PrevisionHoraireDto::probabilitePluie)
+                    .filter(p -> p != null)
+                    .mapToDouble(Integer::doubleValue)
+                    .max()
+                    .orElse(0.0);
+
             int result = (int) Math.round(maxProba);
-            log.info("MS3 : probabilité pluie 24h pour villeId={} : {}%", villeId, result);
+            log.info("MS3 : probabilité pluie 24h pour villeId={} : {}% (sur {} prévisions)", 
+                    villeId, result, aTraiter.size());
             return result;
 
+        } catch (FeignException.NotFound e) {
+            log.warn("MS3 : ville {} inconnue (404)", villeId);
+            return null;
+        } catch (FeignException.ServiceUnavailable | RetryableException e) {
+            log.warn("MS3 : service indisponible pour villeId={} : {}", villeId, e.getMessage());
+            return null;
+        } catch (DecodeException e) {
+            log.warn("MS3 : réponse JSON illisible pour villeId={} : {}", villeId, e.getMessage());
+            return null;
+        } catch (FeignException e) {
+            if (e.getMessage() != null && e.getMessage().contains("Load balancer does not have available server")) {
+                log.warn("MS3 : aucune instance disponible dans Eureka");
+            } else {
+                log.warn("MS3 : erreur Feign pour villeId={} : {}", villeId, e.getMessage());
+            }
+            return null;
         } catch (Exception e) {
-            log.warn("MS3 indisponible pour villeId={} : {}", villeId, e.getMessage());
+            log.warn("MS3 : erreur inattendue pour villeId={} : {}", villeId, e.getMessage());
             return null;
         }
     }

@@ -9,5 +9,6 @@ public record RestrictionResponse(
         LocalDate dateFin,
         String motif,
         String creePar,
-        String statut
+        String statut,
+        String villeNom  // EN DERNIÈRE POSITION
 ) {}

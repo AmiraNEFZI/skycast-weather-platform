@@ -1,0 +1,71 @@
+# Version "cloud" (KillerCoda) : AUCUN build, uniquement des images déjà poussées sur Docker Hub.
+# Dans KillerCoda, créez d'abord un fichier .env avec DOCKERHUB_USER et MYSQL_ROOT_PASSWORD.
+services:
+  eureka-server:
+    image: ${DOCKERHUB_USER:?Definissez DOCKERHUB_USER}/skycast-eureka:1.0
+    container_name: skycast-eureka
+    ports:
+      - "8761:8761"
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka/
+
+  mysqldb:
+    image: mysql:8.0
+    container_name: skycast-mysql
+    ports:
+      - "3307:3306"
+    environment:
+      - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD:?Definissez MYSQL_ROOT_PASSWORD}
+      - MYSQL_DATABASE=skycast_irrigation
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: skycast-rabbitmq
+    ports:
+      - "5673:5672"
+      - "15673:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  irrigation:
+    image: ${DOCKERHUB_USER}/skycast-irrigation:1.0
+    container_name: skycast-irrigation
+    restart: on-failure
+    ports:
+      - "9082:9082"
+    depends_on:
+      eureka-server:
+        condition: service_started
+      mysqldb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka/
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysqldb:3306/skycast_irrigation?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_ROOT_PASSWORD}
+      - SPRING_RABBITMQ_HOST=rabbitmq
+
+  gateway:
+    image: ${DOCKERHUB_USER}/skycast-gateway:1.0
+    container_name: skycast-gateway
+    restart: on-failure
+    ports:
+      - "8085:8085"
+    depends_on:
+      - eureka-server
+      - irrigation
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka/
+      - SKYCAST_SECURITY_ENABLED=false

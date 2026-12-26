@@ -21,6 +21,9 @@ public class RestrictionIrrigation {
     @NotBlank(message = "villeId est obligatoire")
     private String villeId;
 
+    @Column(length = 150)
+    private String villeNom;
+
     @NotNull(message = "dateDebut est obligatoire")
     private LocalDate dateDebut;
 

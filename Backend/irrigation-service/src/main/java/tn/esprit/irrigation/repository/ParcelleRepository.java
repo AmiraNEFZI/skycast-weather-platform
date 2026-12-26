@@ -19,6 +19,8 @@ public interface ParcelleRepository extends JpaRepository<Parcelle, Long> {
     
     boolean existsByCultureId(Long cultureId);
     
+    long countByCultureId(Long cultureId);
+    
     List<Parcelle> findByStatut(StatutParcelle statut);
     
     long countByStatut(StatutParcelle statut);
@@ -30,4 +32,9 @@ public interface ParcelleRepository extends JpaRepository<Parcelle, Long> {
     long countDistinctVillesByStatut(StatutParcelle statut);
     
     List<Parcelle> findByVilleIdAndStatut(String villeId, StatutParcelle statut);
+    
+    // Méthodes pour admin : tous utilisateurs
+    List<Parcelle> findByVilleId(String villeId);
+    
+    List<Parcelle> findAllByOrderByIdDesc();
 }

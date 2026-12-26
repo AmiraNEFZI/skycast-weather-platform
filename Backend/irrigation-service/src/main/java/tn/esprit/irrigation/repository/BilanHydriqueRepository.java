@@ -35,5 +35,9 @@ public interface BilanHydriqueRepository extends JpaRepository<BilanHydrique, Lo
     
     @Modifying
     @Transactional
+    long deleteByParcelleIdAndDateBilanGreaterThanEqual(Long parcelleId, LocalDate dateDebut);
+    
+    @Modifying
+    @Transactional
     void deleteByParcelleId(Long parcelleId);
 }

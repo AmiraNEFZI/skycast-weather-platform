@@ -10,6 +10,9 @@ public record RestrictionRequest(
         @NotBlank(message = "villeId est obligatoire")
         String villeId,
         
+        // Optionnel : nom de la ville fourni par le frontend (utilisé si MS1 désactivé)
+        String villeNom,
+        
         @NotNull(message = "dateDebut est obligatoire")
         LocalDate dateDebut,
         

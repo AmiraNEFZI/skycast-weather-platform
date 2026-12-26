@@ -67,6 +67,12 @@ export interface Parcelle {
   dernierBilan: Bilan | null;
 }
 
+// Parcelle Admin (GET /admin/parcelles) - inclut userId et proprietaireNom
+export interface AdminParcelle extends Parcelle {
+  userId: string;
+  proprietaireNom: string | null; // Nom de l'agriculteur (peut être null)
+}
+
 // Restriction (GET /restrictions/actives?villeId=)
 export interface Restriction {
   id: number;
@@ -103,6 +109,9 @@ export interface Irrigation {
   dateIrrigation: string; // LocalDate → 'YYYY-MM-DD'
   dureeH: number;
   volumeM3: number;
+  quantiteMm: number; // Quantité efficace calculée avec le rendement du mode d'irrigation
+  priseEnCompte?: boolean; // Indique si l'irrigation est comptée dans les bilans (optionnel pour compatibilité mock)
+  priseEnCompteLe?: string; // Date à laquelle l'irrigation sera prise en compte (optionnel)
 }
 
 // Rapport de campagne (GET /parcelles/{id}/rapport)
@@ -120,6 +129,8 @@ export interface RapportCampagne {
   totalIrrigationMm: number;
   totalDrainageMm: number;
   totalVolumeM3Irrigue: number;
+  irrigationEnAttenteMm?: number; // Irrigation déclarée mais pas encore comptée (optionnel)
+  volumeEnAttenteM3?: number; // Volume en attente (optionnel)
   joursSousSeuil: number;
   tauxMoyen: number; // 0-100
 }
@@ -144,6 +155,7 @@ export interface PageResponse<T> {
 export interface ParcelleRequest {
   nom: string;
   villeId: string;
+  villeNom: string; // Nom de la ville (pour affichage côté backend si nécessaire)
   latitude: number;
   longitude: number;
   cultureId: number;

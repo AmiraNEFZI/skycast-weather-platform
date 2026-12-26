@@ -204,6 +204,11 @@ services:
       EUREKA_CLIENT_REGISTRY_FETCH_INTERVAL_SECONDS: "5"
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://localhost:${KEYCLOAK_HTTP_PORT:-8080}/realms/SkyCast
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/SkyCast/protocol/openid-connect/certs
+      IRRIGATION_SEED_ENABLED: ${MS2_SEED_ENABLED:-false}
+      IRRIGATION_SEED_OWNER_ID: ${MS2_SEED_OWNER_ID:-demo-farmer}
+      IRRIGATION_SEED_OWNER_NAME: ${MS2_SEED_OWNER_NAME:-Agriculteur demo}
+      IRRIGATION_SEED_CITY_IDS: ${MS2_SEED_CITY_IDS:-1,2,3,4}
+      MS1_VERIFICATION_ENABLED: ${MS2_MS1_VERIFICATION_ENABLED:-false}
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9082/api/irrigation/instance"]
       interval: 10s

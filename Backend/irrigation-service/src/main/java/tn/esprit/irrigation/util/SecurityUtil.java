@@ -47,4 +47,42 @@ public class SecurityUtil {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Accès réservé aux administrateurs");
         }
     }
+
+    /**
+     * Récupère le nom d'affichage de l'utilisateur depuis le JWT.
+     * Essaie dans l'ordre : name, given_name + family_name, preferred_username, puis null.
+     * Ne journalise jamais le token.
+     */
+    public String nomAffichage() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        
+        if (!(authentication instanceof JwtAuthenticationToken jwtToken)) {
+            return null;
+        }
+        
+        // 1. Essayer claim "name"
+        String name = jwtToken.getToken().getClaimAsString("name");
+        if (name != null && !name.isBlank()) {
+            return name.trim();
+        }
+        
+        // 2. Essayer given_name + family_name
+        String givenName = jwtToken.getToken().getClaimAsString("given_name");
+        String familyName = jwtToken.getToken().getClaimAsString("family_name");
+        if ((givenName != null && !givenName.isBlank()) || (familyName != null && !familyName.isBlank())) {
+            String combined = ((givenName != null ? givenName : "") + " " + (familyName != null ? familyName : "")).trim();
+            if (!combined.isEmpty()) {
+                return combined;
+            }
+        }
+        
+        // 3. Essayer preferred_username
+        String preferredUsername = jwtToken.getToken().getClaimAsString("preferred_username");
+        if (preferredUsername != null && !preferredUsername.isBlank()) {
+            return preferredUsername.trim();
+        }
+        
+        // 4. Aucun nom trouvé
+        return null;
+    }
 }

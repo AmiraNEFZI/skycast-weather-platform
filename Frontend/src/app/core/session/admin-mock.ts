@@ -28,4 +28,8 @@ export class AdminMock {
       return result;
     });
   }
+
+  refresh(): void {
+    this.version.update((v) => v + 1);
+  }
 }

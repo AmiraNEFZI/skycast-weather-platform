@@ -4,6 +4,7 @@ import { IrrigationApi } from './data/irrigation-api';
 import { AdminTable, AdminTableConfig, Cell, columns, removeAction } from '../admin/admin-table';
 import { remoteContent } from '../../shared/data/remote-content';
 import { ContentState } from '../../shared/ui/content-state';
+import { CITY_CATALOG } from '../locations/data/city-catalog';
 
 @Component({
   imports: [AdminTable, ContentState],
@@ -15,6 +16,9 @@ import { ContentState } from '../../shared/ui/content-state';
 
       <!-- Restrictions -->
       <app-admin-table [config]="restrictionsConfig()" />
+
+      <!-- Parcelles (lecture seule) -->
+      <app-admin-table [config]="parcellesConfig()" />
 
       <!-- Statistiques -->
       <div class="card">
@@ -52,8 +56,22 @@ import { ContentState } from '../../shared/ui/content-state';
 })
 export class IrrigationAdminPage {
   private readonly api = inject(IrrigationApi);
+  private readonly cityCatalog = inject(CITY_CATALOG);
   protected readonly calculating = signal(false);
   protected readonly calculResult = signal<string | null>(null);
+
+  // Catalogue des villes pour les listes déroulantes
+  protected readonly cities = remoteContent(signal(null), () => this.cityCatalog.search(''));
+  protected readonly cityChoices = computed(() => 
+    this.cities.state().value?.map(city => ({ value: city.id, label: city.name })) ?? []
+  );
+
+  // Map pour afficher les noms de ville
+  protected readonly cityMap = computed(() => {
+    const map = new Map<string, string>();
+    this.cities.state().value?.forEach(city => map.set(city.id, city.name));
+    return map;
+  });
 
   // Statistiques
   protected readonly statsContent = remoteContent(signal(null), () => this.api.getStats());
@@ -114,14 +132,14 @@ export class IrrigationAdminPage {
     createLabel: 'Ajouter une restriction',
     editLabel: 'Modifier la restriction',
     columns: columns(
-      ['villeId', 'Ville'],
+      ['villeNom', 'Ville'],
       ['dateDebut', 'Début'],
       ['dateFin', 'Fin'],
       ['motif', 'Motif'],
       ['statut', 'Statut'],
     ),
     fields: [
-      { key: 'villeId', label: 'Identifiant ville' },
+      { key: 'villeId', label: 'Ville', choices: this.cityChoices() },
       { key: 'dateDebut', label: 'Date début', type: 'date' },
       { key: 'dateFin', label: 'Date fin', type: 'date' },
       { key: 'motif', label: 'Motif' },
@@ -129,8 +147,11 @@ export class IrrigationAdminPage {
     load: () => this.api.getRestrictions().pipe(
       map((restrictions) => restrictions.map((r) => ({
         id: String(r.id),
-        label: `${r.villeId} · ${r.motif}`,
-        cells: r as unknown as Record<string, Cell>,
+        label: `${this.cityMap().get(r.villeId) ?? r.villeId} · ${r.motif}`,
+        cells: { 
+          ...r,
+          villeNom: this.cityMap().get(r.villeId) ?? r.villeId,
+        } as unknown as Record<string, Cell>,
       }))),
     ),
     save: (values, row) => {
@@ -143,6 +164,47 @@ export class IrrigationAdminPage {
       return row ? this.api.updateRestriction(Number(row.id), restriction) : this.api.createRestriction(restriction);
     },
     actions: [removeAction('la restriction', (row) => this.api.deleteRestriction(Number(row.id)))],
+  }));
+
+  // Config Parcelles (lecture seule)
+  protected readonly parcellesConfig = computed<AdminTableConfig>(() => ({
+    title: 'Parcelles des agriculteurs',
+    columns: columns(
+      ['nom', 'Parcelle'],
+      ['cultureNom', 'Culture'],
+      ['villeNom', 'Ville'],
+      ['surfaceHa', 'Surface (ha)'],
+      ['statut', 'Statut'],
+      ['dernierBilanInfo', 'Dernier bilan'],
+      ['agriculteur', 'Agriculteur'],
+    ),
+    load: () => this.api.getAdminParcelles().pipe(
+      map((parcelles) => parcelles.map((p) => {
+        // Format du dernier bilan : "61 % · réserve 25,7 mm · 19/12/2026"
+        let bilanInfo = 'Aucun bilan';
+        if (p.dernierBilan) {
+          const date = new Date(p.dernierBilan.dateBilan).toLocaleDateString('fr-FR');
+          bilanInfo = `${p.dernierBilan.tauxRemplissage} % · réserve ${p.dernierBilan.reserveMm.toFixed(1)} mm · ${date}`;
+        }
+
+        // Nom de l'agriculteur : proprietaireNom ou "Agriculteur" + 8 premiers caractères de userId
+        const agriculteur = p.proprietaireNom ?? `Agriculteur ${p.userId.substring(0, 8)}`;
+
+        return {
+          id: String(p.id),
+          label: p.nom,
+          cells: {
+            nom: p.nom,
+            cultureNom: p.cultureNom,
+            villeNom: this.cityMap().get(p.villeId) ?? p.villeId,
+            surfaceHa: p.surfaceHa,
+            statut: p.statut,
+            dernierBilanInfo: bilanInfo,
+            agriculteur: agriculteur,
+          } as Record<string, Cell>,
+        };
+      })),
+    ),
   }));
 
   protected calculerTousBilans(): void {
