@@ -11,7 +11,7 @@ Spring Boot service registered in Eureka as `notification-alert-service`.
 - PostgreSQL uniqueness on recipient, notification type and reference; duplicate creation handles concurrent insertions.
 - Angular notification list and reading actions via the shared Gateway.
 
-Weather-rule evaluation, Location deletion processing, automatic Favorites alert activation, email delivery, controlled retries and dead-letter queues are not implemented by this milestone.
+Weather-rule evaluation, Location deletion processing, automatic Favorites alert activation and email delivery are not implemented by this milestone.
 
 ## Local setup
 
@@ -61,7 +61,7 @@ Fresh schema creation uses the enum values in TypeNotification. For an existing 
 
 All consumers use exchange skycast.events. Favorite notifications use favoriteId as reference. Reserve events use parcel ID, business date and occurredAt. Restriction events use restrictionId and occurredAt, separately per recipient. Balance events use parcel ID, business date and occurredAt. Producer retries must preserve these occurrence values; a new timestamp is a new occurrence.
 
-Invalid events are rejected without requeue; without a dead-letter configuration they can be discarded. Database failures are not swallowed, but a bounded retry policy is still pending. This is idempotent notification storage, not an exactly-once delivery guarantee.
+Bounded listener retries and a dead-letter queue are configured. Broker policies provide seven-day retention and a 100 MB ready-message payload limit; reproduce the policies on other brokers. See RABBITMQ_EVENTS.md. Database-outage retry recovery is untested. This is idempotent notification storage, not an exactly-once delivery guarantee.
 
 ## Verification
 
