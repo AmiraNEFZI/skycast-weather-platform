@@ -4,6 +4,8 @@ import { DEMO_CONFIG } from '../../../core/config/demo-config';
 import { demoRecords } from '../../../core/demo/demo-records';
 import { demoCities } from '../../../core/demo/demo-fixtures';
 import { City, CityId, Coordinates, NearbyCity } from '../location';
+import { ApiCityCatalog } from './api-city-catalog';
+import { LOCATIONS_BACKEND } from './location-config';
 
 export interface CityCatalog {
   readonly changes?: Signal<unknown>;
@@ -59,7 +61,7 @@ export function distanceKm(from: Coordinates, to: Coordinates): number {
 }
 
 @Injectable({ providedIn: 'root' })
-class MockCityCatalog implements CityCatalog {
+export class MockCityCatalog implements CityCatalog {
   private readonly delay = inject(DEMO_CONFIG).responseDelayMs;
   private readonly store = inject(CatalogStore);
   readonly changes = this.store.publicCities;
@@ -86,5 +88,5 @@ class MockCityCatalog implements CityCatalog {
 
 export const CITY_CATALOG = new InjectionToken<CityCatalog>('Catalogue des villes', {
   providedIn: 'root',
-  factory: () => inject(MockCityCatalog),
+  factory: () => inject(LOCATIONS_BACKEND) === 'api' ? inject(ApiCityCatalog) : inject(MockCityCatalog),
 });

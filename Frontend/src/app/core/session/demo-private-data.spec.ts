@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 import { DEMO_CONFIG, LOCAL_DEMO_CONFIG } from '../config/demo-config';
 import { DemoPrivateData } from './demo-private-data';
-import { MockSessionProvider } from './session-provider';
+import { MockSessionProvider, SESSION } from './session-provider';
 
 describe('Accès aux données privées simulées', () => {
   let profiles: MockSessionProvider;
@@ -11,7 +11,10 @@ describe('Accès aux données privées simulées', () => {
   beforeEach(() => {
     sessionStorage.removeItem('skycast.demo.profile');
     TestBed.configureTestingModule({
-      providers: [{ provide: DEMO_CONFIG, useValue: { ...LOCAL_DEMO_CONFIG, responseDelayMs: 5 } }],
+      providers: [
+        { provide: DEMO_CONFIG, useValue: { ...LOCAL_DEMO_CONFIG, responseDelayMs: 5 } },
+        { provide: SESSION, useExisting: MockSessionProvider },
+      ],
     });
     profiles = TestBed.inject(MockSessionProvider);
     data = TestBed.inject(DemoPrivateData);

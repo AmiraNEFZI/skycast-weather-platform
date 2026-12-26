@@ -27,6 +27,70 @@ events to RabbitMQ.
   `GET /cities/{cityId}/restrictions` (if MS2 is down, that route returns `503`)
 - Keycloak realm `SkyCast` on port 8080 for admin routes (see §7)
 
+## 1 bis. Docker (image MS1 + bloc compose)
+
+Le service fournit :
+
+- `Dockerfile` multi-stage (build Maven 17 -> runtime JRE 17 Alpine, utilisateur non-root `skycast`,
+  port `8081`, healthcheck `GET /actuator/health`)
+- `.dockerignore` (exclut `target/`, `.env`, `.git`, etc.)
+- `.env.example` (valeurs fictives, à copier en `.env` jamais commité)
+- `docker-compose.ms1.yml` : bloc à envoyer à l'intégrateur pour le compose commun
+  (ne pas modifier le compose commun soi-même)
+
+Construire et taguer l'image (remplacer `<compte-dockerhub>` par le compte Docker Hub) :
+
+```bash
+cd Backend/location-service
+docker build -t <compte-dockerhub>/skycast-ms1:1.0 .
+# Vérification locale possible avec un tag simple :
+docker build -t skycast-ms1:1.0 .
+```
+
+Pousser l'image publique (après `docker login` et validation) :
+
+```bash
+docker push <compte-dockerhub>/skycast-ms1:1.0
+```
+
+Variables d'environnement lues par le conteneur (toutes surchargeables via `.env`) :
+
+| Variable | Valeur par défaut locale | Valeur conteneur (`.env.example`) |
+|---|---|---|
+| `DB_URL` | `jdbc:postgresql://localhost:5432/skycast_location` | `jdbc:postgresql://ms1-postgres:5432/skycast_location` |
+| `DB_USERNAME` | `postgres` | `postgres` |
+| `DB_PASSWORD` | *(vide)* | `postgres` (fictif) |
+| `RABBITMQ_HOST` / `RABBITMQ_PORT` | `localhost` / `5672` | `rabbitmq` / `5672` |
+| `RABBITMQ_USERNAME` / `RABBITMQ_PASSWORD` | `guest` / `guest` | `guest` / `guest` |
+| `EUREKA_URL` | `http://localhost:8761/eureka/` | `http://eureka:8761/eureka/` |
+| `KEYCLOAK_ISSUER_URI` | `http://localhost:8080/realms/SkyCast` | `http://keycloak:8180/realms/SkyCast` |
+| `KEYCLOAK_JWK_SET_URI` | `http://localhost:8080/realms/SkyCast/protocol/openid-connect/certs` | `http://keycloak:8180/realms/SkyCast/protocol/openid-connect/certs` |
+
+> Keycloak : le fichier `keycloak/realm-export.json` reste la référence commune, sans secrets.
+> Les tokens émis par le Keycloak Windows (`8080`) sont refusés par les conteneurs qui attendent
+> ceux du Keycloak exposé sur `8180`. Adapter `KEYCLOAK_ISSUER_URI` / `KEYCLOAK_JWK_SET_URI` au
+> nom de service et au hostname réels du Keycloak du compose commun.
+
+Exemple de lancement du conteneur seul contre l'infrastructure locale (PostgreSQL/RabbitMQ déjà
+démarrés, Keycloak sur `localhost:8180`) :
+
+```bash
+docker run --rm -p 8081:8081 \
+  -e DB_URL=jdbc:postgresql://host.docker.internal:5432/skycast_location \
+  -e DB_PASSWORD=postgres \
+  -e RABBITMQ_HOST=host.docker.internal \
+  -e RABBITMQ_USERNAME=guest -e RABBITMQ_PASSWORD=guest \
+  -e EUREKA_URL=http://host.docker.internal:8761/eureka/ \
+  -e KEYCLOAK_ISSUER_URI=http://localhost:8180/realms/SkyCast \
+  -e KEYCLOAK_JWK_SET_URI=http://host.docker.internal:8180/realms/SkyCast/protocol/openid-connect/certs \
+  skycast-ms1:1.0
+```
+
+Contrôle rapide : `GET http://localhost:8081/actuator/health` doit répondre
+`{"status":"UP"}`.
+
+---
+
 ## 2. Quick start (Docker for PostgreSQL + RabbitMQ)
 
 ```bash

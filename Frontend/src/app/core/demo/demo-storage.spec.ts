@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 import { DEMO_NOW } from '../config/demo-clock';
 import { DEMO_CONFIG, LOCAL_DEMO_CONFIG } from '../config/demo-config';
-import { MockSessionProvider } from '../session/session-provider';
+import { MockSessionProvider, SESSION } from '../session/session-provider';
 import { UserMock } from '../session/user-mock';
 import { demoRecords } from './demo-records';
 import { DemoStorage } from './demo-storage';
@@ -10,7 +10,10 @@ import { DemoStorage } from './demo-storage';
 describe('Remise à zéro de la démonstration', () => {
   beforeEach(() => {
     sessionStorage.clear();
-    TestBed.configureTestingModule({ providers: [{ provide: DEMO_CONFIG, useValue: LOCAL_DEMO_CONFIG }] });
+    TestBed.configureTestingModule({ providers: [
+      { provide: DEMO_CONFIG, useValue: LOCAL_DEMO_CONFIG },
+      { provide: SESSION, useExisting: MockSessionProvider },
+    ] });
   });
 
   afterEach(() => sessionStorage.clear());
