@@ -44,6 +44,12 @@ public class RabbitMQConfig {
     public static final String NOTIFICATION_PROCESSED_ROUTING_KEY = "notification.processed";
     public static final String LOCATION_NOTIFICATIONS_QUEUE = "location.notifications";
 
+    // MS5 (alerts/notifications) -> MS1 (city alert read model)
+    public static final String ALERT_ISSUED_ROUTING_KEY = "alert.issued";
+    public static final String ALERT_CANCELLED_ROUTING_KEY = "alert.cancelled";
+    public static final String LOCATION_ALERT_ISSUED_QUEUE = "location.alerts.issued";
+    public static final String LOCATION_ALERT_CANCELLED_QUEUE = "location.alerts.cancelled";
+
     @Bean
     public TopicExchange skycastExchange() {
         // durable=true, autoDelete=false: identical declaration in every service.
@@ -61,6 +67,32 @@ public class RabbitMQConfig {
         return BindingBuilder.bind(locationNotificationsQueue)
                 .to(skycastExchange)
                 .with(NOTIFICATION_PROCESSED_ROUTING_KEY);
+    }
+
+    /** Queue MS1 reads {@code alert.issued} events from MS5. */
+    @Bean
+    public Queue locationAlertIssuedQueue() {
+        return QueueBuilder.durable(LOCATION_ALERT_ISSUED_QUEUE).build();
+    }
+
+    @Bean
+    public Binding locationAlertIssuedBinding(Queue locationAlertIssuedQueue, TopicExchange skycastExchange) {
+        return BindingBuilder.bind(locationAlertIssuedQueue)
+                .to(skycastExchange)
+                .with(ALERT_ISSUED_ROUTING_KEY);
+    }
+
+    /** Queue MS1 reads {@code alert.cancelled} events from MS5. */
+    @Bean
+    public Queue locationAlertCancelledQueue() {
+        return QueueBuilder.durable(LOCATION_ALERT_CANCELLED_QUEUE).build();
+    }
+
+    @Bean
+    public Binding locationAlertCancelledBinding(Queue locationAlertCancelledQueue, TopicExchange skycastExchange) {
+        return BindingBuilder.bind(locationAlertCancelledQueue)
+                .to(skycastExchange)
+                .with(ALERT_CANCELLED_ROUTING_KEY);
     }
 
     /** Sends event payloads as JSON instead of Java-serialised bytes, so other services can read them. */

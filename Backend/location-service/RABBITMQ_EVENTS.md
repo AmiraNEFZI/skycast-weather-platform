@@ -13,6 +13,7 @@ l'équipe (§1 à §4 et règles §3).
 MS1 ──(location.deleted)─────► [skycast.events] ──► queues MS2 / MS3 / MS4 / MS5 / MS7
 MS1 ──(location.city.stored)─► [skycast.events] ──► queues optionnelles (ex. MS3, MS5, MS7)
 MS5 ──(notification.processed)► [skycast.events] ──► location.notifications ──► MS1
+MS5 ──(alert.issued / alert.cancelled)► [skycast.events] ──► location.alerts.* ──► MS1
 ```
 
 > Côté REST, l'API MS1 existante est conservée telle quelle (`id` numérique, `villeId` slug
@@ -118,6 +119,70 @@ Côté MS1 :
   `factory.setDefaultRequeueRejected(false)` dans `RabbitMQConfig` : un message invalide est rejeté
   sans être remis en boucle dans la queue (§3 règle 6).
 
+### `alert.issued` / `alert.cancelled` — publiés par MS5 (modèle de lecture des alertes)
+
+MS5 publie les alertes de ville sur `skycast.events`. MS1 crée **ses propres queues durables** :
+`location.alerts.issued` (binding `alert.issued`) et `location.alerts.cancelled`
+(binding `alert.cancelled`). Aucun autre service ne doit déclarer ces queues.
+
+```json
+// routing key: alert.issued
+{
+  "alertId": 101,
+  "cityId": 6,
+  "villeId": "6",
+  "cityName": "Sfax",
+  "alertType": "HEATWAVE",
+  "severity": "HIGH",
+  "title": "Canicule",
+  "message": "Températures supérieures à 40°C attendues",
+  "occurredAt": "2026-12-26T10:00:00Z"
+}
+```
+
+```json
+// routing key: alert.cancelled
+{
+  "alertId": 101,
+  "cityId": 6,
+  "villeId": "6",
+  "reason": "Fin de l'épisode de canicule",
+  "occurredAt": "2026-12-26T18:00:00Z"
+}
+```
+
+| Champ | Type | `issued` | `cancelled` | Notes |
+|---|---|---|---|---|
+| `alertId` | Long | obligatoire | obligatoire | identifiant MS5, clé d'idempotence dans MS1 |
+| `cityId` | Long | oui* | oui* | id numérique de la ville MS1 |
+| `villeId` | String | oui* | oui* | même valeur que `cityId` en texte (`"6"`) |
+| `cityName` | String | optionnel | - | informatif ; MS1 utilise son propre nom de ville |
+| `alertType` | String | obligatoire | - | ex. `HEATWAVE`, `STORM`, `HEAVY_RAIN` |
+| `severity` | String | obligatoire | - | ex. `LOW`, `MEDIUM`, `HIGH`, `CRITICAL` |
+| `title` / `message` | String | optionnels | - | affichage / détail |
+| `reason` | String | - | optionnel | motif de levée |
+| `occurredAt` | Instant (ISO-8601 UTC) | obligatoire | obligatoire | date/heure de l'événement |
+
+\* `cityId` et/ou `villeId` numérique (même valeur) ; un `villeId` non numérique (ancien slug REST
+MS1) n'est accepté qu'en secours si `cityId` est absent. Les champs inconnus sont ignorés.
+
+Côté MS1 (`CityAlertListener` → `CityAlertService`, DTO `AlertIssuedEvent` /
+`AlertCancelledEvent`) :
+
+- **Stockage** : table `city_alerts` (migration Flyway `V4__create_city_alerts.sql`), clé primaire
+  `alert_id` (id MS5), FK `city_id → cities(id) ON DELETE CASCADE`.
+- **Idempotence / ordre** : upsert par `alertId` ; un événement dont `occurredAt` est antérieur à
+  l'état stocké est ignoré ; un `alert.cancelled` reçu avant l'issue stocke une annulation
+  (tombeau) pour bloquer un `alert.issued` plus ancien rejoué.
+- **Rejet** : message invalide (champs obligatoires manquants, incohérence
+  `cityId`/`villeId`, ville inconnue) → exception → rejeté sans requeue
+  (`default-requeue-rejected=false`).
+- **Lecture** : `GET /cities/{cityId}/alerts` (public, sans token) renvoie les alertes `ACTIVE`
+  de la ville, de la plus récente à la plus ancienne ; `404` si la ville n'existe pas dans MS1.
+
+Contrat détaillé côté producteur MS5 (code + procédure de test) :
+[`MS5_ALERTS_TO_MS1_CONTRACT.md`](MS5_ALERTS_TO_MS1_CONTRACT.md).
+
 ## 3. Configuration RabbitMQ de MS1
 
 ```java
@@ -126,6 +191,10 @@ public static final String CITY_STORED_ROUTING_KEY = "location.city.stored";
 public static final String LOCATION_DELETED_ROUTING_KEY = "location.deleted";
 public static final String NOTIFICATION_PROCESSED_ROUTING_KEY = "notification.processed";
 public static final String LOCATION_NOTIFICATIONS_QUEUE = "location.notifications";
+public static final String ALERT_ISSUED_ROUTING_KEY = "alert.issued";
+public static final String ALERT_CANCELLED_ROUTING_KEY = "alert.cancelled";
+public static final String LOCATION_ALERT_ISSUED_QUEUE = "location.alerts.issued";
+public static final String LOCATION_ALERT_CANCELLED_QUEUE = "location.alerts.cancelled";
 
 @Bean
 public TopicExchange skycastExchange() {
@@ -140,6 +209,27 @@ public Queue locationNotificationsQueue() {
 @Bean
 public Binding locationNotificationsBinding(Queue q, TopicExchange ex) {
     return BindingBuilder.bind(q).to(ex).with(NOTIFICATION_PROCESSED_ROUTING_KEY);
+}
+
+// MS5 -> MS1 : alertes de ville (une queue durable par type d'événement, comme les autres services)
+@Bean
+public Queue locationAlertIssuedQueue() {
+    return QueueBuilder.durable(LOCATION_ALERT_ISSUED_QUEUE).build();
+}
+
+@Bean
+public Binding locationAlertIssuedBinding(Queue q, TopicExchange ex) {
+    return BindingBuilder.bind(q).to(ex).with(ALERT_ISSUED_ROUTING_KEY);
+}
+
+@Bean
+public Queue locationAlertCancelledQueue() {
+    return QueueBuilder.durable(LOCATION_ALERT_CANCELLED_QUEUE).build();
+}
+
+@Bean
+public Binding locationAlertCancelledBinding(Queue q, TopicExchange ex) {
+    return BindingBuilder.bind(q).to(ex).with(ALERT_CANCELLED_ROUTING_KEY);
 }
 ```
 
