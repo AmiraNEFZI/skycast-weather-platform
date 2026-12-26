@@ -110,6 +110,8 @@ logs/
 # Docker
 *.pid
 .dockerignore
+# MS1 : le .dockerignore doit être versionné (règle du guide Docker)
+!Backend/location-service/.dockerignore
 
 # Coverage reports
 coverage/

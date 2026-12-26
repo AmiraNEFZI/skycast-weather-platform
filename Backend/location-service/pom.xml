@@ -73,6 +73,12 @@
 			<artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
 		</dependency>
 
+		<!-- Health endpoint for Docker/Kubernetes probes -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-actuator</artifactId>
+		</dependency>
+
 		<!-- Service discovery (Eureka), same as the other SkyCast microservices -->
 		<dependency>
 			<groupId>org.springframework.cloud</groupId>

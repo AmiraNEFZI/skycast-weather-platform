@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 import { DEMO_NOW } from '../../core/config/demo-clock';
 import { DEMO_CONFIG, LOCAL_DEMO_CONFIG } from '../../core/config/demo-config';
-import { MockSessionProvider } from '../../core/session/session-provider';
+import { MockSessionProvider, SESSION } from '../../core/session/session-provider';
 import { AirData } from '../air-quality/data/air-quality';
 import { AlertsData } from '../alerts/data/alerts';
 import { defaults, PreferencesData } from '../favorites/data/preferences';
@@ -18,6 +18,7 @@ describe('Opérations administrateur de démonstration', () => {
     TestBed.configureTestingModule({ providers: [
       { provide: DEMO_CONFIG, useValue: { ...LOCAL_DEMO_CONFIG, responseDelayMs: 2 } },
       { provide: DEMO_NOW, useValue: new Date() },
+      { provide: SESSION, useExisting: MockSessionProvider },
     ] });
     TestBed.inject(MockSessionProvider).select('admin');
   });
