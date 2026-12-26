@@ -185,7 +185,9 @@ public class ActivitePlanifieeService {
             return;
         }
         try {
-            ms1Client.getVilleById(villeId);
+            ms1Client.getVilleById(Long.parseLong(villeId));
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("villeId invalide (doit être numérique): " + villeId);
         } catch (FeignException.NotFound e) {
             throw new ResourceNotFoundException("Ville introuvable dans MS1 : " + villeId);
         } catch (Exception e) {

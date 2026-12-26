@@ -129,7 +129,7 @@ public class PrevisionHoraireService {
             return;
         }
         try {
-            ms1Client.getVilleById(villeId);
+            ms1Client.getVilleById(Long.valueOf(villeId));
         } catch (FeignException.NotFound e) {
             throw new ResourceNotFoundException("Ville introuvable dans MS1 : " + villeId);
         } catch (Exception e) {

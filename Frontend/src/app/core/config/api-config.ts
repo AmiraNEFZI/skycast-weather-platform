@@ -18,4 +18,4 @@ export const KEYCLOAK_CONFIG = {
 } as const;
 
 /** 'keycloak' = vraie authentification ; 'demo' = profils fictifs d'origine. */
-export const AUTH_MODE: 'demo' | 'keycloak' = 'demo';
+export const AUTH_MODE: 'demo' | 'keycloak' = 'keycloak';

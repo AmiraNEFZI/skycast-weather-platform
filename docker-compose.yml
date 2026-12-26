@@ -1,4 +1,19 @@
 services:
+  # PostgreSQL pour location-service (MS1)
+  postgres:
+    image: postgres:16-alpine
+    container_name: skycast-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: skycast_location
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - skycast-network
+
   # Keycloak pour authentification
   keycloak:
     image: quay.io/keycloak/keycloak:26.0.2
@@ -21,6 +36,31 @@ services:
     container_name: skycast-eureka
     ports:
       - "8761:8761"
+    networks:
+      - skycast-network
+
+  # Location Service (Ahmed - MS1)
+  location-service:
+    build:
+      context: ./Backend/location-service
+      dockerfile: Dockerfile
+    container_name: skycast-location-service
+    ports:
+      - "8081:8081"
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/skycast_location
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+      EUREKA_URL: http://eureka:8761/eureka/
+      RABBITMQ_HOST: host.docker.internal
+      KEYCLOAK_ISSUER_URI: http://keycloak:8080/realms/SkyCast
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/SkyCast/protocol/openid-connect/certs
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - postgres
+      - eureka
+      - keycloak
     networks:
       - skycast-network
 
@@ -81,3 +121,6 @@ services:
 networks:
   skycast-network:
     driver: bridge
+
+volumes:
+  postgres_data:

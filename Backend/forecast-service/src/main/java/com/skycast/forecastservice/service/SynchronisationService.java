@@ -98,7 +98,11 @@ public class SynchronisationService {
         // 1. Récupérer les coordonnées depuis MS1
         VilleDto ville;
         try {
-            ville = ms1Client.getVilleById(villeId);
+            Long cityId = Long.parseLong(villeId);
+            ville = ms1Client.getVilleById(cityId);
+        } catch (NumberFormatException e) {
+            marquerEchec(config);
+            throw new IllegalArgumentException("villeId invalide (doit être numérique): " + villeId);
         } catch (FeignException e) {
             marquerEchec(config);
             throw new ServiceUnavailableException("MS1 indisponible pour villeId=" + villeId);
