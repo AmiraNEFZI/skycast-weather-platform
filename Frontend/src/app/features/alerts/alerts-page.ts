@@ -1,9 +1,12 @@
-import { NgTemplateOutlet } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { SESSION } from '../../core/session/session-provider';
-import { CityDate } from '../../shared/data/local-time';
+import { catchError, forkJoin, map, of, throwError } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { toApiError } from '../../core/auth/api-error';
+import { NotificationApi, NotificationsApi } from './data/notifications-api';
 import { remoteContent } from '../../shared/data/remote-content';
 import { ContentState } from '../../shared/ui/content-state';
 import { FormAction, formValues } from '../../shared/ui/form-action';
@@ -13,7 +16,7 @@ import { AlertRule, AlertsData, Channel, channels, measures, operators } from '.
 
 @Component({
   selector: 'app-alerts-panel',
-  imports: [CityDate, ContentState, Modal, NgTemplateOutlet],
+  imports: [DatePipe, ContentState, Modal, NgTemplateOutlet],
   templateUrl: './alerts-panel.html',
   styles: `
     .filters { display: flex; flex-wrap: wrap; gap: .7rem; align-items: end; }
@@ -47,7 +50,29 @@ export class AlertsPanel {
   );
   protected readonly rules = remoteContent(this.data.revision, () => this.data.ruleList());
   protected readonly subscriptions = remoteContent(this.data.revision, () => this.data.subscriptionList());
-  protected readonly notifications = remoteContent(this.data.revision, () => this.data.notificationList());
+  private readonly notificationsApi = inject(NotificationsApi);
+  private readonly session = inject(SESSION).current;
+  private readonly notificationRevision = signal(0);
+  private readonly notificationRequest = computed(() => {
+    const session = this.session();
+    return {
+      accountId: session.role === 'visitor' ? null : session.accountId,
+      revision: this.notificationRevision(),
+    };
+  });
+  protected readonly notifications = remoteContent(this.notificationRequest, (request) => {
+    if (!request.accountId) {
+      return of({ items: [] as NotificationApi[], totalNonLues: 0 });
+    }
+    return forkJoin({
+      items: this.notificationsApi.lister(),
+      compteur: this.notificationsApi.compterNonLues(),
+    }).pipe(map(({ items, compteur }) => ({
+      items,
+      totalNonLues: compteur.nombre,
+    })));
+  });
+  protected readonly notificationWrite = new FormAction();
   protected readonly ruleChannels = computed(() => {
     const channelsByRule = new Map<string, string[]>();
     for (const subscription of this.subscriptions.state().value ?? []) {
@@ -70,20 +95,36 @@ export class AlertsPanel {
   protected readonly selectedRule = signal('');
   protected readonly ruleCity = signal('');
   protected readonly ruleState = signal('');
-  protected readonly noticeCity = signal('');
   protected readonly noticeRead = signal('');
-  protected readonly noticeChannel = signal('');
-  protected readonly noticeStatus = signal('');
   protected readonly filteredRules = computed(() => (this.rules.state().value ?? []).filter((rule) =>
     (!this.ruleCity() || rule.cityId === this.ruleCity()) &&
     (!this.ruleState() || String(rule.active) === this.ruleState()),
   ));
-  protected readonly filteredNotices = computed(() => (this.notifications.state().value?.items ?? []).filter((notice) =>
-    (!this.noticeCity() || notice.cityId === this.noticeCity()) &&
-    (!this.noticeRead() || String(notice.read) === this.noticeRead()) &&
-    (!this.noticeChannel() || notice.channel === this.noticeChannel()) &&
-    (!this.noticeStatus() || notice.status === this.noticeStatus()),
-  ));
+  protected readonly filteredNotices = computed(() =>
+    (this.notifications.state().value?.items ?? []).filter((notice) =>
+      !this.noticeRead() || String(notice.lue) === this.noticeRead(),
+    ),
+  );
+
+  protected actualiserNotifications(): void {
+    this.notificationRevision.update((value) => value + 1);
+  }
+
+  protected marquerNotificationCommeLue(id: string): void {
+    this.notificationWrite.run(
+      this.notificationsApi.marquerCommeLue(id).pipe(
+        // Traduction des erreurs sans utiliser le libellé "Déjà supprimée".
+        // La réponse HTTP reste une erreur et n'est jamais remplacée par des données fictives.
+        catchError((error: unknown) => {
+          const message = error instanceof HttpErrorResponse
+            ? toApiError(error).message
+            : 'Impossible de marquer cette notification comme lue.';
+          return throwError(() => new Error(message));
+        }),
+      ),
+      () => this.actualiserNotifications(),
+    );
+  }
 
   protected open(modal: Modal, trigger: HTMLElement, rule?: AlertRule): void {
     this.write.error.set('');
