@@ -38,7 +38,7 @@ MS2_DB_NAME=skycast_irrigation
 MS2_DB_USERNAME=root
 MS2_DB_PASSWORD=    # À DÉFINIR (jamais de valeur par défaut)
 
-MS2_DATASOURCE_URL=jdbc:mysql://ms2-mysql:3306/skycast_irrigation?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=UTC
+MS2_DB_URL=jdbc:mysql://ms2-mysql:3306/skycast_irrigation?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=UTC
 
 # Données de démonstration (optionnel)
 MS2_SEED_ENABLED=false
@@ -51,11 +51,12 @@ RABBITMQ_HOST=rabbitmq
 RABBITMQ_PORT=5672
 RABBITMQ_USERNAME=guest
 RABBITMQ_PASSWORD=guest
-EUREKA_URL=http://eureka:8761/eureka/
+EUREKA_URL=http://eureka-server:8761/eureka/
 
-# Keycloak conteneurisé sur 8180
-KEYCLOAK_ISSUER_URI=http://keycloak:8180/realms/SkyCast
-KEYCLOAK_JWK_SET_URI=http://keycloak:8180/realms/SkyCast/protocol/openid-connect/certs
+# L'issuer correspond aux tokens obtenus depuis Windows ; 8180 est le port exposé sur Windows.
+KEYCLOAK_ISSUER_URI=http://localhost:8180/realms/SkyCast
+# Le conteneur irrigation récupère les clés via le réseau Docker sur le port interne 8080.
+KEYCLOAK_JWK_SET_URI=http://keycloak:8080/realms/SkyCast/protocol/openid-connect/certs
 ```
 
 ## Ports utilisés
