@@ -1,0 +1,10 @@
+# Le contexte de build Keycloak est la racine du depot : n'envoyer que le realm et le script.
+*
+!keycloak/
+keycloak/*
+!keycloak/realm-export.json
+!docker/
+docker/*
+!docker/keycloak/
+docker/keycloak/*
+!docker/keycloak/creer-utilisateurs-test.sh

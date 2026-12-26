@@ -1,33 +1,25 @@
 package com.skycast.favoritespreferences.service;
 
-import org.springframework.beans.factory.annotation.Value;
+import com.skycast.favoritespreferences.client.LocationClient;
+import com.skycast.favoritespreferences.dto.CityDto;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestTemplate;
-import org.springframework.web.client.RestClientException;
 
+/**
+ * Communication synchrone MS4 -> MS1 (OpenFeign + Eureka).
+ */
 @Service
+@RequiredArgsConstructor
 public class LocationService {
-    
-    @Value("${ms1.location-service.url:http://localhost:8081/api}")
-    private String ms1BaseUrl;
-    
-    private final RestTemplate restTemplate;
-    
-    public LocationService(RestTemplate restTemplate) {
-        this.restTemplate = restTemplate;
-    }
-    
+
+    private final LocationClient locationClient;
+
     /**
-     * Validate cityId with MS1 (Location & Geocoding Service)
-     * GET /api/locations/cities/{id}
+     * Demande une ville a MS1 et attend sa reponse.
+     * Les erreurs Feign sont converties par GlobalExceptionHandler :
+     * ville inconnue -> 404, reponse illisible -> 502, MS1 indisponible -> 503.
      */
-    public void validateCity(Long cityId) {
-        try {
-            String url = ms1BaseUrl + "/locations/cities/" + cityId;
-            // This will throw RestClientException if city not found (404)
-            restTemplate.getForObject(url, Object.class);
-        } catch (RestClientException e) {
-            throw new RuntimeException("Invalid cityId: " + cityId + ". City not found in Location Service.", e);
-        }
+    public CityDto getCity(Long cityId) {
+        return locationClient.findById(cityId);
     }
 }

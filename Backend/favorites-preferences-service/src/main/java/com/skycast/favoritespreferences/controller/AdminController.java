@@ -75,7 +75,7 @@ public class AdminController {
     public ResponseEntity<FavoriteDTO> getFavoriteForUser(
             @PathVariable String userId,
             @PathVariable String favoriteId) {
-        FavoriteDTO favorite = favoriteService.getFavoriteById(favoriteId);
+        FavoriteDTO favorite = favoriteService.getFavoriteForUser(userId, favoriteId);
         return ResponseEntity.ok(favorite);
     }
     
