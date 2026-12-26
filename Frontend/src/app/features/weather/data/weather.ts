@@ -75,11 +75,11 @@ interface WeatherPort {
 const currentWeather: Partial<Record<CityId, Pick<ObservationDto, 'temperature' | 'humidity' | 'windSpeed' | 'condition'>>> = {
   '1': { temperature: 22, humidity: 62, windSpeed: 14, condition: 'ENSOLEILLE' },
   '2': { temperature: 24, humidity: 69, windSpeed: null, condition: 'NUAGEUX' },
-  '4': { temperature: 26, humidity: 55, windSpeed: 11, condition: 'ENSOLEILLE' },
-  '5': { temperature: 23, humidity: 66, windSpeed: 18, condition: 'NUAGEUX' },
-  '6': { temperature: 21, humidity: 64, windSpeed: 19, condition: 'ENSOLEILLE' },
-  '8': { temperature: 22, humidity: 60, windSpeed: 12, condition: 'ENSOLEILLE' },
-  '9': { temperature: 12, humidity: 82, windSpeed: 21, condition: 'PLUIE' },
+  '3': { temperature: 23, humidity: 66, windSpeed: 18, condition: 'NUAGEUX' },
+  '4': { temperature: 21, humidity: 64, windSpeed: 19, condition: 'ENSOLEILLE' },
+  '5': { temperature: 12, humidity: 82, windSpeed: 21, condition: 'PLUIE' },
+  '6': { temperature: 26, humidity: 55, windSpeed: 11, condition: 'ENSOLEILLE' },
+  '7': { temperature: 22, humidity: 60, windSpeed: 12, condition: 'ENSOLEILLE' },
 };
 
 const tunisReviews = [
@@ -123,7 +123,7 @@ export const WEATHER = new InjectionToken<WeatherPort>('Données météo et avis
         })))).pipe(map((items) => items.filter((city) => city !== undefined)));
       },
       feedback: (id, page, size, sort) => timer(delay / 2).pipe(map(() => {
-        const seed = id === '1' ? tunisReviews : id === '9'
+        const seed = id === '1' ? tunisReviews : id === '5'
           ? [{ auteur: 'Camille', note: 4, commentaire: 'Les averses ont commencé en début d’après-midi.' }]
           : [];
         const rows: FeedbackDto[] = seed.map((entry, index) => ({

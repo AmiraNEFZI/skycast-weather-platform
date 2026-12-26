@@ -28,7 +28,7 @@ interface ForecastPort {
 }
 
 const hourMs = 3_600_000;
-const temperature: Record<string, number> = { '1': 22, '2': 24, '4': 26, '5': 23, '6': 21, '8': 22, '9': 12 };
+const temperature: Record<string, number> = { '1': 22, '2': 24, '3': 23, '4': 21, '5': 12, '6': 26, '7': 22 };
 
 @Injectable({ providedIn: 'root' })
 export class ForecastData {
@@ -128,8 +128,8 @@ export class ForecastData {
       const max = base + (index % 5) - 2;
       return {
         id: time, time, first: hourly ? base + Math.round(4 * Math.sin(index / 4)) : max - 7,
-        second: hourly ? (city.id === '9' ? Math.min(100, 25 + index * 3) : Math.round(15 * (1 + Math.sin(index / 4)))) : max,
-        condition: city.id === '9' && index < 2 ? 'PLUIE' : index % 3 === 1 ? 'NUAGEUX' : 'ENSOLEILLE', source: 'OPEN_METEO',
+        second: hourly ? (city.id === '5' ? Math.min(100, 25 + index * 3) : Math.round(15 * (1 + Math.sin(index / 4)))) : max,
+        condition: city.id === '5' && index < 2 ? 'PLUIE' : index % 3 === 1 ? 'NUAGEUX' : 'ENSOLEILLE', source: 'OPEN_METEO',
       };
     });
     return [...new Map(rows.map((row) => [row.id, row])).values()];

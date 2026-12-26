@@ -51,7 +51,7 @@ export class DemoAirFailure {
 }
 
 const hourMs = 3_600_000;
-const cityCodes = new Map<CityId, number>([['1', 1], ['2', 2], ['4', 4], ['5', 5], ['6', 6], ['8', 8], ['9', 9]]);
+const cityCodes = new Map<CityId, number>([['1', 1], ['2', 2], ['3', 3], ['4', 4], ['5', 5], ['6', 6]]);
 
 export interface ManagedAir extends AirReading { source: 'OPEN_METEO' | 'MANUAL' }
 interface AirChange { cityId: CityId; timestamp: string; reading: ManagedAir | null }
@@ -69,7 +69,7 @@ export class AirData {
   rows(id: CityId, hours = 168): ManagedAir[] {
     const code = cityCodes.get(id);
     const values = new Map<string, ManagedAir>();
-    if (code !== undefined && id !== '8') {
+    if (code !== undefined && id !== '7') {
       for (let age = hours - 1; age >= 0; age--) {
         const time = this.end - age * hourMs;
         const reading = this.generate(id, code, time, age);

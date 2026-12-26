@@ -42,7 +42,7 @@ export class ActivitiesData {
       const activity: Activity = {
         id: id ?? crypto.randomUUID(), owner, cityId: city.id, cityName: city.name,
         date, timezone: city.timezone, title: text, type, comment: comment.trim(),
-        verdict: city.id === '9' ? 'Défavorable' : Number(date.slice(-2)) % 3 === 0 ? 'À surveiller' : 'Favorable',
+        verdict: city.id === '5' ? 'Défavorable' : Number(date.slice(-2)) % 3 === 0 ? 'À surveiller' : 'Favorable',
       };
       this.store.set(id ? rows.map((row) => row.id === id ? activity : row) : [...rows, activity]);
     });
