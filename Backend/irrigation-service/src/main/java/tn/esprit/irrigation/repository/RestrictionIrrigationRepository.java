@@ -20,4 +20,16 @@ public interface RestrictionIrrigationRepository extends JpaRepository<Restricti
     @Query("SELECT r FROM RestrictionIrrigation r WHERE r.villeId = :villeId " +
            "AND r.dateFin >= :today")
     List<RestrictionIrrigation> findActiveRestrictionsByVilleId(String villeId, LocalDate today);
+    
+    // Vérification doublon (insensible à la casse)
+    @Query("SELECT CASE WHEN COUNT(r) > 0 THEN true ELSE false END FROM RestrictionIrrigation r " +
+           "WHERE LOWER(TRIM(r.villeId)) = LOWER(TRIM(:villeId)) " +
+           "AND r.dateDebut = :dateDebut AND r.dateFin = :dateFin")
+    boolean existsByVilleIdIgnoreCaseAndDateDebutAndDateFin(String villeId, LocalDate dateDebut, LocalDate dateFin);
+    
+    // Vérification doublon excluant une restriction spécifique (pour modification)
+    @Query("SELECT CASE WHEN COUNT(r) > 0 THEN true ELSE false END FROM RestrictionIrrigation r " +
+           "WHERE LOWER(TRIM(r.villeId)) = LOWER(TRIM(:villeId)) " +
+           "AND r.dateDebut = :dateDebut AND r.dateFin = :dateFin AND r.id <> :id")
+    boolean existsByVilleIdIgnoreCaseAndDateDebutAndDateFinAndIdNot(String villeId, LocalDate dateDebut, LocalDate dateFin, Long id);
 }

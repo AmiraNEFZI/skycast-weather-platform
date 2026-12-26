@@ -34,6 +34,8 @@ public class ParcelleService {
     private final CultureRepository cultureRepository;
     private final BilanHydriqueRepository bilanHydriqueRepository;
     private final IrrigationRepository irrigationRepository;
+    private final tn.esprit.irrigation.util.SecurityUtil securityUtil;
+    private final VilleService villeService;
 
     @Transactional
     public int terminerParVille(String villeId) {
@@ -56,11 +58,19 @@ public class ParcelleService {
                         "Culture introuvable : id=" + req.getCultureId()
                 ));
 
+        // Résoudre la ville via MS1 (ou utiliser nom fourni si MS1 désactivé)
+        VilleInfo villeInfo = villeService.resoudre(req.getVilleId(), req.getVilleNom());
+
         Parcelle parcelle = new Parcelle();
         parcelle.setUserId(userId);
-        parcelle.setVilleId(req.getVilleId());
-        parcelle.setLatitude(req.getLatitude());
-        parcelle.setLongitude(req.getLongitude());
+        parcelle.setProprietaireNom(securityUtil.nomAffichage()); // Renseigner le nom depuis JWT
+        parcelle.setVilleId(villeInfo.villeId());
+        parcelle.setVilleNom(villeInfo.nom());
+        
+        // Utiliser les coordonnées de MS1 si disponibles (source de vérité), sinon celles de la requête
+        parcelle.setLatitude(villeInfo.latitude() != null ? villeInfo.latitude() : req.getLatitude());
+        parcelle.setLongitude(villeInfo.longitude() != null ? villeInfo.longitude() : req.getLongitude());
+        
         parcelle.setNom(req.getNom());
         parcelle.setSurfaceHa(req.getSurfaceHa());
         parcelle.setDateSemis(req.getDateSemis());
@@ -85,12 +95,38 @@ public class ParcelleService {
         } else {
             parcelles = parcelleRepository.findByUserId(userId);
         }
+        
+        // Remplissage tardif : si proprietaireNom est null, le renseigner
+        String nomAffichage = securityUtil.nomAffichage();
+        boolean updated = false;
+        for (Parcelle p : parcelles) {
+            if (p.getProprietaireNom() == null && nomAffichage != null) {
+                p.setProprietaireNom(nomAffichage);
+                parcelleRepository.save(p);
+                updated = true;
+            }
+        }
+        if (updated) {
+            log.info("Remplissage tardif : nom propriétaire renseigné pour {} parcelle(s)", parcelles.size());
+        }
+        
         return parcelles.stream().map(this::toResponse).collect(Collectors.toList());
     }
 
     public ParcelleResponse getParcelleById(Long id, String userId) {
         Parcelle parcelle = parcelleRepository.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Parcelle introuvable"));
+        
+        // Remplissage tardif : si proprietaireNom est null, le renseigner
+        if (parcelle.getProprietaireNom() == null) {
+            String nomAffichage = securityUtil.nomAffichage();
+            if (nomAffichage != null) {
+                parcelle.setProprietaireNom(nomAffichage);
+                parcelleRepository.save(parcelle);
+                log.info("Parcelle {} : nom propriétaire renseigné = {}", id, nomAffichage);
+            }
+        }
+        
         return toResponse(parcelle);
     }
 
@@ -111,13 +147,29 @@ public class ParcelleService {
                         "Culture introuvable : id=" + req.getCultureId()
                 ));
 
+        // Résoudre la ville via MS1 (ou utiliser nom fourni si MS1 désactivé)
+        VilleInfo villeInfo = villeService.resoudre(req.getVilleId(), req.getVilleNom());
+
         // Recalculer RU si typeSol ou culture changent
         boolean recalculerRU = !parcelle.getTypeSol().equals(req.getTypeSol()) 
                 || !parcelle.getCulture().getId().equals(req.getCultureId());
 
-        parcelle.setVilleId(req.getVilleId());
-        parcelle.setLatitude(req.getLatitude());
-        parcelle.setLongitude(req.getLongitude());
+        // Renseigner le nom si absent (remplissage tardif)
+        if (parcelle.getProprietaireNom() == null) {
+            String nom = securityUtil.nomAffichage();
+            if (nom != null) {
+                parcelle.setProprietaireNom(nom);
+                log.info("Parcelle {} : nom propriétaire renseigné = {}", id, nom);
+            }
+        }
+
+        parcelle.setVilleId(villeInfo.villeId());
+        parcelle.setVilleNom(villeInfo.nom());
+        
+        // Utiliser les coordonnées de MS1 si disponibles (source de vérité), sinon celles de la requête
+        parcelle.setLatitude(villeInfo.latitude() != null ? villeInfo.latitude() : req.getLatitude());
+        parcelle.setLongitude(villeInfo.longitude() != null ? villeInfo.longitude() : req.getLongitude());
+        
         parcelle.setNom(req.getNom());
         parcelle.setSurfaceHa(req.getSurfaceHa());
         parcelle.setDateSemis(req.getDateSemis());
@@ -185,7 +237,10 @@ public class ParcelleService {
                 stade,
                 jourCycle,
                 dureeCycle,
-                dernierBilan
+                dernierBilan,
+                p.getUserId(),
+                p.getProprietaireNom(),
+                p.getVilleNom()  // EN DERNIÈRE POSITION
         );
     }
 

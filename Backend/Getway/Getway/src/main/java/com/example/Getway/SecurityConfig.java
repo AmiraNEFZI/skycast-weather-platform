@@ -30,6 +30,8 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.GET, "/api/forecasts/horaires/**").permitAll()
                         .pathMatchers(HttpMethod.GET, "/api/forecasts/quotidiennes/**").permitAll()
                         .pathMatchers(HttpMethod.GET, "/api/irrigation/cultures", "/api/irrigation/cultures/**").permitAll()
+                        .pathMatchers(HttpMethod.GET, "/cities/*/restrictions").authenticated()
+                        .pathMatchers(HttpMethod.GET, "/cities", "/cities/**", "/locations/**", "/api/locations/**").permitAll()
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()))
                 .build();

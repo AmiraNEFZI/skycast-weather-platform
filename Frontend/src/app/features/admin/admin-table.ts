@@ -117,7 +117,7 @@ export interface AdminTableConfig {
         <div class="dialog-actions">
           <button class="button button-secondary" type="button" (click)="confirmation.close()">Annuler</button>
           <button class="button" type="button" [disabled]="write.busy()"
-            (click)="confirmation.close(); write.run(request.action.run(request.row))">Confirmer</button>
+            (click)="confirmation.close(); write.run(request.action.run(request.row), () => admin.refresh())">Confirmer</button>
         </div>
       }
     </app-modal>
@@ -167,13 +167,20 @@ export class AdminTable {
   protected save(modal: Modal, row?: AdminRow): void {
     const form = this.draft()?.form;
     const save = this.config().save;
-    if (!form || form.invalid || !save) return;
-    this.write.run(save(form.getRawValue(), row), () => modal.close());
+    if (!form || form.invalid || !save || this.write.busy()) return;
+    
+    const request = save(form.getRawValue(), row);
+    this.write.run(request, () => {
+      modal.close();
+      this.admin.refresh();
+    });
   }
 
   protected apply(action: AdminAction, row: AdminRow, modal: Modal, trigger: HTMLElement): void {
+    if (this.write.busy()) return; // Anti double envoi
+    
     if (!action.confirmation) {
-      this.write.run(action.run(row));
+      this.write.run(action.run(row), () => this.admin.refresh());
       return;
     }
     this.pending.set({ action, row, message: action.confirmation(row) });

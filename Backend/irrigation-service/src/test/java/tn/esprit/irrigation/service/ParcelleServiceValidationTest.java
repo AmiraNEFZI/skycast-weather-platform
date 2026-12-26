@@ -16,6 +16,7 @@ import tn.esprit.irrigation.repository.BilanHydriqueRepository;
 import tn.esprit.irrigation.repository.CultureRepository;
 import tn.esprit.irrigation.repository.IrrigationRepository;
 import tn.esprit.irrigation.repository.ParcelleRepository;
+import tn.esprit.irrigation.util.SecurityUtil;
 
 import java.time.LocalDate;
 import java.util.Optional;
@@ -38,6 +39,12 @@ class ParcelleServiceValidationTest {
     
     @Mock
     private IrrigationRepository irrigationRepository;
+
+    @Mock
+    private SecurityUtil securityUtil;
+    
+    @Mock
+    private VilleService villeService;
     
     @InjectMocks
     private ParcelleService parcelleService;
@@ -92,6 +99,8 @@ class ParcelleServiceValidationTest {
         // Given : date de semis aujourd'hui
         request.setDateSemis(LocalDate.now());
         when(cultureRepository.findById(1L)).thenReturn(Optional.of(tomate));
+        when(securityUtil.nomAffichage()).thenReturn("Test User");
+        when(villeService.resoudre("ville1", null)).thenReturn(new VilleInfo("ville1", "Ville Test", 36.8, 10.2));
         when(parcelleRepository.save(any())).thenAnswer(invocation -> {
             var parcelle = invocation.getArgument(0);
             return parcelle;
@@ -111,6 +120,8 @@ class ParcelleServiceValidationTest {
         // Given : date de semis il y a 20 jours
         request.setDateSemis(LocalDate.now().minusDays(20));
         when(cultureRepository.findById(1L)).thenReturn(Optional.of(tomate));
+        when(securityUtil.nomAffichage()).thenReturn("Test User");
+        when(villeService.resoudre("ville1", null)).thenReturn(new VilleInfo("ville1", "Ville Test", 36.8, 10.2));
         when(parcelleRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         // When

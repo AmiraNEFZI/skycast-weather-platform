@@ -40,4 +40,13 @@ public class IrrigationController {
         String userId = securityUtil.getCurrentUserId();
         irrigationService.supprimer(id, irrigationId, userId);
     }
+
+    @PutMapping("/{irrigationId}")
+    public IrrigationResponse modifier(
+            @PathVariable Long id,
+            @PathVariable Long irrigationId,
+            @Valid @RequestBody IrrigationRequest request) {
+        String userId = securityUtil.getCurrentUserId();
+        return irrigationService.modifier(id, irrigationId, userId, request);
+    }
 }

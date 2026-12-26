@@ -26,5 +26,8 @@ public record ParcelleResponse(
         Stade stade,
         Long jourCycle,
         Integer dureeCycle,
-        BilanResponse dernierBilan
+        BilanResponse dernierBilan,
+        String userId,
+        String proprietaireNom,
+        String villeNom  // EN DERNIÈRE POSITION
 ) {}
