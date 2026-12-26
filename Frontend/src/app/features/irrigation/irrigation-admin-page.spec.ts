@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { of } from 'rxjs';
+import { of, firstValueFrom } from 'rxjs';
 import { IrrigationAdminPage } from './irrigation-admin-page';
 import { IrrigationApi } from './data/irrigation-api';
 import { AdminParcelle } from './data/irrigation-models';
@@ -17,7 +17,6 @@ describe('IrrigationAdminPage', () => {
     id: 1,
     nom: 'Parcelle Test',
     villeId: 'tunis-centre',
-    villeNom: 'Tunis Centre',
     latitude: 36.8,
     longitude: 10.2,
     cultureId: 1,
@@ -89,46 +88,37 @@ describe('IrrigationAdminPage', () => {
   });
 
   describe('TÂCHE 3 - Repli du nom de l\'agriculteur', () => {
-    it('devrait afficher proprietaireNom si disponible', (done) => {
+    it('devrait afficher proprietaireNom si disponible', async () => {
       // Attendre que les données se chargent
-      setTimeout(() => {
-        const config = component['parcellesConfig']();
-        config.load().subscribe((rows) => {
-          const row1 = rows.find(r => r.id === '1');
-          expect(row1?.cells['agriculteur']).toBe('Mohamed Ben Ali');
-          done();
-        });
-      }, 100);
+      await new Promise(resolve => setTimeout(resolve, 100));
+      const config = component['parcellesConfig']();
+      const rows = await firstValueFrom(config.load());
+      const row1 = rows.find(r => r.id === '1');
+      expect(row1?.cells['agriculteur']).toBe('Mohamed Ben Ali');
     });
 
-    it('devrait afficher "Agriculteur" + 8 premiers caractères de userId si proprietaireNom est null', (done) => {
-      setTimeout(() => {
-        const config = component['parcellesConfig']();
-        config.load().subscribe((rows) => {
-          const row2 = rows.find(r => r.id === '2');
-          expect(row2?.cells['agriculteur']).toBe('Agriculteur a1234567');
-          done();
-        });
-      }, 100);
+    it('devrait afficher "Agriculteur" + 8 premiers caractères de userId si proprietaireNom est null', async () => {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      const config = component['parcellesConfig']();
+      const rows = await firstValueFrom(config.load());
+      const row2 = rows.find(r => r.id === '2');
+      expect(row2?.cells['agriculteur']).toBe('Agriculteur a1234567');
     });
 
-    it('devrait formater le dernier bilan correctement', (done) => {
-      setTimeout(() => {
-        const config = component['parcellesConfig']();
-        config.load().subscribe((rows) => {
-          const row1 = rows.find(r => r.id === '1');
-          const bilanInfo = row1?.cells['dernierBilanInfo'] as string;
-          
-          // Vérifie le format : "57 % · réserve 85,5 mm · 19/12/2024"
-          expect(bilanInfo).toContain('57 %');
-          expect(bilanInfo).toContain('réserve 85.5 mm');
-          expect(bilanInfo).toContain('19/12/2024');
-          done();
-        });
-      }, 100);
+    it('devrait formater le dernier bilan correctement', async () => {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      const config = component['parcellesConfig']();
+      const rows = await firstValueFrom(config.load());
+      const row1 = rows.find(r => r.id === '1');
+      const bilanInfo = row1?.cells['dernierBilanInfo'] as string;
+      
+      // Vérifie le format : "57 % · réserve 85,5 mm · 19/12/2024"
+      expect(bilanInfo).toContain('57 %');
+      expect(bilanInfo).toContain('réserve 85.5 mm');
+      expect(bilanInfo).toContain('19/12/2024');
     });
 
-    it('devrait afficher "Aucun bilan" si dernierBilan est null', (done) => {
+    it('devrait afficher "Aucun bilan" si dernierBilan est null', async () => {
       const parcelleAvecBilanNull = { ...mockParcelleSansNom, dernierBilan: null };
       mockApi.getAdminParcelles = () => of([parcelleAvecBilanNull]);
       
@@ -136,14 +126,11 @@ describe('IrrigationAdminPage', () => {
       component = fixture.componentInstance;
       fixture.detectChanges();
 
-      setTimeout(() => {
-        const config = component['parcellesConfig']();
-        config.load().subscribe((rows) => {
-          const row = rows.find(r => r.id === '2');
-          expect(row?.cells['dernierBilanInfo']).toBe('Aucun bilan');
-          done();
-        });
-      }, 100);
+      await new Promise(resolve => setTimeout(resolve, 100));
+      const config = component['parcellesConfig']();
+      const rows = await firstValueFrom(config.load());
+      const row = rows.find(r => r.id === '2');
+      expect(row?.cells['dernierBilanInfo']).toBe('Aucun bilan');
     });
   });
 });

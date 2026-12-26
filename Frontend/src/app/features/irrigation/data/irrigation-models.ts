@@ -110,6 +110,8 @@ export interface Irrigation {
   dureeH: number;
   volumeM3: number;
   quantiteMm: number; // Quantité efficace calculée avec le rendement du mode d'irrigation
+  priseEnCompte?: boolean; // Indique si l'irrigation est comptée dans les bilans (optionnel pour compatibilité mock)
+  priseEnCompteLe?: string; // Date à laquelle l'irrigation sera prise en compte (optionnel)
 }
 
 // Rapport de campagne (GET /parcelles/{id}/rapport)
@@ -127,6 +129,8 @@ export interface RapportCampagne {
   totalIrrigationMm: number;
   totalDrainageMm: number;
   totalVolumeM3Irrigue: number;
+  irrigationEnAttenteMm?: number; // Irrigation déclarée mais pas encore comptée (optionnel)
+  volumeEnAttenteM3?: number; // Volume en attente (optionnel)
   joursSousSeuil: number;
   tauxMoyen: number; // 0-100
 }

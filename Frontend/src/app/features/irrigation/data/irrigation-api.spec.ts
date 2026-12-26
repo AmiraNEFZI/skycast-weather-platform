@@ -77,6 +77,7 @@ describe('IrrigationApi', () => {
           dureeCycle: 120,
           dernierBilan: null,
           userId: 'user-123',
+          proprietaireNom: 'Agriculteur Test',
         },
       ];
 
@@ -174,6 +175,45 @@ describe('IrrigationApi', () => {
       const req = httpMock.expectOne(`${baseUrl}/parcelles/${parcelleId}/bilans/dernier`);
       expect(req.request.method).toBe('GET');
       req.flush(mockBilan);
+    });
+  });
+
+  describe('recalculerBilans (MS2)', () => {
+    it('devrait faire un POST sur /parcelles/{id}/bilans/recalculer', () => {
+      const parcelleId = 1;
+      const mockResponse = {
+        message: 'Bilans recalculés avec succès',
+        nbBilansRecalcules: 30,
+      };
+
+      service.recalculerBilans(parcelleId).subscribe((response) => {
+        expect(response.message).toBe('Bilans recalculés avec succès');
+        expect(response.nbBilansRecalcules).toBe(30);
+      });
+
+      const req = httpMock.expectOne(`${baseUrl}/parcelles/${parcelleId}/bilans/recalculer`);
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toEqual({});
+      req.flush(mockResponse);
+    });
+
+    it('devrait gérer une erreur 503 (service météo indisponible)', () => {
+      const parcelleId = 1;
+
+      service.recalculerBilans(parcelleId).subscribe({
+        next: () => {
+          throw new Error('Ne devrait pas réussir');
+        },
+        error: (error) => {
+          expect(error.message).toContain('Service météo indisponible');
+        },
+      });
+
+      const req = httpMock.expectOne(`${baseUrl}/parcelles/${parcelleId}/bilans/recalculer`);
+      req.flush(
+        { message: 'Service météo indisponible, réessayez plus tard' },
+        { status: 503, statusText: 'Service Unavailable' }
+      );
     });
   });
 });
