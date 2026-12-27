@@ -19,36 +19,78 @@ import java.util.List;
 public class SecurityConfig {
 
     @Bean
-    @ConditionalOnProperty(name = "skycast.security.enabled", havingValue = "true", matchIfMissing = true)
+    @ConditionalOnProperty(
+            name = "skycast.security.enabled",
+            havingValue = "true",
+            matchIfMissing = true
+    )
     public SecurityWebFilterChain securedChain(ServerHttpSecurity http) {
-        return http.csrf(ServerHttpSecurity.CsrfSpec::disable)
+        return http
+                .csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .cors(Customizer.withDefaults())
                 .authorizeExchange(exchange -> exchange
-                        .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .pathMatchers("/eureka/**", "/actuator/health/**").permitAll()
-                        .pathMatchers(HttpMethod.GET, "/api/irrigation/cultures", "/api/irrigation/cultures/**").permitAll()
-                        .anyExchange().authenticated())
-                .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()))
+                        // Requetes CORS
+                        .pathMatchers(HttpMethod.OPTIONS, "/**")
+                        .permitAll()
+                        // Eureka et monitoring
+                        .pathMatchers(
+                                "/eureka/**",
+                                "/actuator/health/**"
+                        ).permitAll()
+                        // Irrigation - Consultation publique
+                        .pathMatchers(
+                                HttpMethod.GET,
+                                "/api/irrigation/cultures",
+                                "/api/irrigation/cultures/**"
+                        ).permitAll()
+                        // MS6 - Air Quality et UV
+                        // Consultation publique
+                        .pathMatchers(
+                                HttpMethod.GET,
+                                "/api/air-quality/current/**",
+                                "/api/air-quality/history/**",
+                                "/api/air-quality/average/**"
+                        ).permitAll()
+                        .pathMatchers(HttpMethod.GET, "/cities/**", "/locations/**", "/api/locations/**").permitAll()
+                        // Autres requetes : authentification obligatoire
+                        .anyExchange().authenticated()
+                )
+                .oauth2ResourceServer(oauth ->
+                        oauth.jwt(Customizer.withDefaults())
+                )
                 .build();
     }
 
+    // Mode de developpement sans Keycloak
     @Bean
-    @ConditionalOnProperty(name = "skycast.security.enabled", havingValue = "false")
+    @ConditionalOnProperty(
+            name = "skycast.security.enabled",
+            havingValue = "false"
+    )
     public SecurityWebFilterChain openChain(ServerHttpSecurity http) {
-        return http.csrf(ServerHttpSecurity.CsrfSpec::disable)
+        return http
+                .csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .cors(Customizer.withDefaults())
-                .authorizeExchange(exchange -> exchange.anyExchange().permitAll())
+                .authorizeExchange(exchange ->
+                        exchange.anyExchange().permitAll()
+                )
                 .build();
     }
 
+    // Autoriser les requetes provenant du frontend Angular
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of("http://localhost:4200"));
-        config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        config.setAllowedOrigins(
+                List.of("http://localhost:4200")
+        );
+        config.setAllowedMethods(
+                List.of("GET", "POST", "PUT", "DELETE", "OPTIONS")
+        );
         config.setAllowedHeaders(List.of("*"));
         config.setMaxAge(3600L);
-        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        UrlBasedCorsConfigurationSource source =
+                new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);
         return source;
     }
