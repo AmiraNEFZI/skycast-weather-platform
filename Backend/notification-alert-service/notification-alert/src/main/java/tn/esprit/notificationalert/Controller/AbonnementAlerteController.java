@@ -36,11 +36,21 @@ public class AbonnementAlerteController {
             @RequestParam CanalNotification canal,
             @AuthenticationPrincipal Jwt jwt) {
 
-        AbonnementAlerteDto resultat = service.creer(
-                regleId, canal, jwt.getSubject());
+        AbonnementAlerteDto resultat = service.changerEtat(
+                regleId, canal, true, jwt.getSubject());
         return ResponseEntity
                 .created(URI.create("/api/alertes/abonnements/" + resultat.id()))
                 .body(resultat);
+    }
+
+    @PutMapping("/regles/{regleId}/abonnements/{canal}")
+    public AbonnementAlerteDto changerEtat(
+            @PathVariable UUID regleId,
+            @PathVariable CanalNotification canal,
+            @RequestParam boolean active,
+            @AuthenticationPrincipal Jwt jwt) {
+        return service.changerEtat(
+                regleId, canal, active, jwt.getSubject());
     }
 
     @DeleteMapping("/abonnements/{id}")

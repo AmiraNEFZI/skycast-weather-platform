@@ -5,11 +5,14 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import tn.esprit.notificationalert.Controller.RegleAlerteController;
 import tn.esprit.notificationalert.Controller.AbonnementAlerteController;
+import tn.esprit.notificationalert.Controller.RegleAlerteController;
 
 @RestControllerAdvice(
-        assignableTypes = {RegleAlerteController.class, AbonnementAlerteController.class})
+        assignableTypes = {
+                RegleAlerteController.class,
+                AbonnementAlerteController.class
+        })
 public class RegleAlerteExceptionHandler {
 
     @ExceptionHandler(EntityNotFoundException.class)

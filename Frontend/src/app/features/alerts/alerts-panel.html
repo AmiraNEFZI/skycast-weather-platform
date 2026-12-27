@@ -86,7 +86,7 @@
   @case ('subscriptions') {
     <section class="card section-stack">
       <h2>Mes abonnements aux alertes</h2>
-      <p class="muted">Choisissez les canaux préférés pour chaque règle. Pour le moment, ces abonnements enregistrent vos préférences; ils ne changent pas encore le traitement des alertes. Les notifications dans l’application restent consultables dans l’onglet Notifications, et l’envoi réel par courriel n’est pas configuré.</p>
+      <p class="muted">Le canal Application contrôle l’enregistrement des alertes dans l’onglet Notifications. Le canal Courriel enregistre votre préférence, mais l’envoi réel par courriel n’est pas encore configuré.</p>
       @if (subscriptionWrite.error()) {
         <p class="error-text" role="alert">{{ subscriptionWrite.error() }}</p>
       }

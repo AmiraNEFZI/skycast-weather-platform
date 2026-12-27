@@ -11,6 +11,8 @@ Each service owns its queues. Notifications instances compete on their own queue
 | Event | Producer | Own queue | Type | Reference |
 |---|---|---|---|---|
 | favorite.added | Favorites | ms5.favorite-added.queue | FAVORI_AJOUTE | favoriteId |
+| air-quality.updated | Air Quality & UV | ms5.air-quality-updated.queue | ALERTE_AQI / ALERTE_UV | eventId + rule ID |
+| previsions.actualisees | Forecast | ms5.previsions-actualisees.queue | ALERTE_TEMPERATURE / ALERTE_PROBABILITE_PLUIE | snapshot + rule ID |
 | irrigation.reserve.low | Irrigation | ms5.irrigation.reserve.low.queue | RESERVE_EAU_BASSE | reserve:parcelleId:date:occurredAt |
 | irrigation.restriction.published | Irrigation | ms5.irrigation.restriction.queue | RESTRICTION_IRRIGATION | restriction:restrictionId:occurredAt |
 | irrigation.bilan.computed | Irrigation | ms5.irrigation.bilan.queue | BILAN_IRRIGATION_CALCULE | bilan:parcelleId:date:occurredAt |
@@ -20,6 +22,8 @@ Balance consumption is optional. Irrigation queue names follow its detailed broc
 ## Payloads
 
 - favorite.added: favoriteId, userId, cityId (positive Long), cityName, country (optional), occurredAt (Instant). Creates a confirmation, not automatic weather-alert activation.
+- air-quality.updated: eventId, localisationId, observeLe, usAqi and uvIndex (nullable measurements). MS5 evaluates active AQI/UV rules and creates one in-app alert per rule when its threshold transitions to satisfied, with timed reminders. Application channel subscriptions can suppress these in-app records.
+- previsions.actualisees: localisationId, synchroniseLe, forecast count fields, occurredAt. MS5 obtains the hourly forecast snapshot from the configured `forecast-fixtures` or `forecast-rest` provider, then evaluates active temperature and rain-probability rules. Application channel subscriptions can suppress these in-app records.
 - irrigation.reserve.low: userId, parcelleId (positive Long), nomParcelle, reserveMm, seuilMm (nonnegative decimals), tauxRemplissage (integer 0-100), date (LocalDate), occurredAt (Instant). Irrigation detects the low reserve; Notifications formats the supplied values.
 - irrigation.restriction.published: restrictionId (positive Long), villeId, villeNom, dateDebut, dateFin (LocalDate, ordered), motif, userIds (list), occurredAt (Instant). Validate all IDs, deduplicate recipients and save one notification per user. Empty recipients are valid. Recipient selection belongs to Irrigation.
 - irrigation.bilan.computed: parcelleId, userId, villeId, villeNom, culture, date, et0Mm, pluieMm, etcMm, irrigationMm, reserveMm, tauxRemplissage, occurredAt. Required measurements are nonnegative decimals and the percentage is 0-100. Notifications does not calculate the balance.
@@ -43,7 +47,7 @@ DeadLetterRabbitMQConfig declares durable direct exchange ms5.dead-letter.exchan
 Standard queue policy on virtual host `/`, name `ms5-notifications-dlx`, priority 10:
 
 ```text
-^ms5\.(favorite-added|irrigation\.reserve\.low|irrigation\.restriction|irrigation\.bilan)\.queue$
+^ms5\.(favorite-added|air-quality-updated|previsions-actualisees|irrigation\.reserve\.low|irrigation\.restriction|irrigation\.bilan)\.queue$
 ```
 
 ```json
@@ -70,7 +74,7 @@ Classic dead-letter routing is not an absolute no-loss guarantee during broker f
 
 ## Pending and legacy scope
 
-Not implemented: location.deleted processing, notification.processed response, previsions.actualisees evaluation, alert.created automatic-alert semantics. Do not declare other services' response queues.
+Not implemented: location.deleted processing, notification.processed response, automatic alert activation on Favorites, real email delivery. Do not declare other services' response queues.
 
 notifications.meteo.actuelle remains a legacy logging exercise, excluded from DLQ policy. No in-app browser push, email or SMS is implemented. Notifications are saved to PostgreSQL and retrieved through JWT-protected HTTP; Angular refreshes via Actualiser or after marking as read. HTTP ownership checks remain independent of AMQP producer authentication.
 

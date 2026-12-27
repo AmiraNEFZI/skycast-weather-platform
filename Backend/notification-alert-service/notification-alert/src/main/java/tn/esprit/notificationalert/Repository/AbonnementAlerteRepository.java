@@ -24,6 +24,10 @@ public interface AbonnementAlerteRepository
 
     boolean existsByRegle_IdAndCanal(UUID regleId, CanalNotification canal);
 
+    Optional<AbonnementAlerte> findByRegle_IdAndCanal(
+            UUID regleId,
+            CanalNotification canal);
+
     Optional<AbonnementAlerte> findByIdAndRegle_CreateurId(
             UUID id,
             String createurId);

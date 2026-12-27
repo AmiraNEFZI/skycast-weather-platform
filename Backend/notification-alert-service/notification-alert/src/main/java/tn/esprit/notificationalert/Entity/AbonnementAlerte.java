@@ -26,6 +26,10 @@ public class AbonnementAlerte {
     @Column(name = "canal", nullable = false, length = 20)
     private CanalNotification canal;
 
+    // Nullable for rows created before this column existed; null means active.
+    @Column(name = "active")
+    private Boolean active = true;
+
     protected AbonnementAlerte() {
     }
 
@@ -44,5 +48,13 @@ public class AbonnementAlerte {
 
     public CanalNotification getCanal() {
         return canal;
+    }
+
+    public boolean isActive() {
+        return active == null || active;
+    }
+
+    public void setActive(boolean active) {
+        this.active = active;
     }
 }
