@@ -1,141 +1,117 @@
-# Quick Start - RabbitMQ Atelier
+# MS3 Quick Start Guide (5 minutes)
 
-## ⚠️ Si Port Déjà Utilisé
+## For Teammates Pulling Your Code
 
-Vérifier et arrêter les instances existantes :
-```powershell
-# Trouver les processus
-netstat -ano | findstr :8083
-netstat -ano | findstr :8084
-
-# Arrêter le processus (remplacer <PID> par le numéro)
-taskkill /F /PID <PID>
+### Step 1: Clone the Branch
+```bash
+git fetch origin ilef:ilef
+git checkout ilef
+cd Backend/forecast-service
 ```
 
-## Commandes Rapides
-
-### PowerShell (Recommandé)
-
-#### 1. Démarrer Eureka (Terminal 1)
-```powershell
-cd Backend\eureka
-mvn spring-boot:run
+### Step 2: Ensure Dependencies Are Running
+```bash
+# Check these are UP before starting MS3:
+- Eureka (port 8761) → http://localhost:8761
+- RabbitMQ (port 5672) → http://localhost:15672 (admin)
+- MongoDB (port 27017)
+- MS1 (port 8081)
+- Keycloak (port 8080)
 ```
 
-#### 2. Démarrer Consumer Instance (Terminal 2)
-```powershell
-cd Backend\forecast-service
-mvn spring-boot:run `"-Dserver.port=8084`" `"-Dinstance.role=consumer`"
+### Step 3: Build & Start
+```bash
+# Build
+./mvnw clean package -DskipTests
+
+# Run
+java -jar target/forecast-service-1.0.0.jar
+
+# Or run from IDE: ForecastServiceApplication.java
 ```
 
-#### 3. Démarrer Producer Instance (Terminal 3)
-```powershell
-cd Backend\forecast-service
-mvn spring-boot:run `"-Dserver.port=8083`" `"-Dinstance.role=producer`"
+### Step 4: Verify It's Running
+```bash
+# Check health
+curl http://localhost:8033/actuator/health
+
+# Check Eureka registration
+curl http://localhost:8761 | grep forecast-service
+
+# Test API
+curl http://localhost:8033/api/forecasts/actuelle/8
+# Response should be: temperature, humidity, wind, condition
 ```
 
-### CMD (Alternative)
+### Step 5: Test End-to-End
+1. Open browser → http://localhost:4200
+2. Select a city (e.g., Nabeul)
+3. Should see weather card with real data (not demo)
+4. If "Chargement des prévisions…" message → auto-sync is running
+5. Data should appear in 1-3 seconds
 
-#### 2. Consumer Instance
-```cmd
-cd Backend\forecast-service
-mvn spring-boot:run -Dserver.port=8084 -Dinstance.role=consumer
-```
+---
 
-#### 3. Producer Instance
-```cmd
-cd Backend\forecast-service
-mvn spring-boot:run -Dserver.port=8083 -Dinstance.role=producer
-```
+## Quick Reference
 
-## 🎯 Solution la Plus Simple: IntelliJ Run Configurations
+| What | Where | Command |
+|------|-------|---------|
+| Check if running | Health | `curl http://localhost:8033/actuator/health` |
+| View logs | Console | Watch application startup logs |
+| Test endpoint | Postman/curl | `curl http://localhost:8033/api/forecasts/actuelle/8` |
+| Force sync | Admin API | `curl -X POST http://localhost:8033/api/admin/sync/8 -H "Authorization: Bearer <token>"` |
+| Check Eureka | Web | http://localhost:8761 (look for forecast-service status UP) |
+| Check RabbitMQ | Web | http://localhost:15672 (guest/guest) |
+| View MongoDB | Compass | mongodb://localhost:27017/forecast_db |
 
-### Configuration 1: Consumer (8084)
-1. Ouvrir Run → Edit Configurations
-2. Cliquer sur "+" → Spring Boot
-3. Paramètres:
-   - **Name**: `Forecast Consumer (8084)`
-   - **Main class**: `com.skycast.forecastservice.ForecastServiceApplication`
-   - **VM options**: `-Dserver.port=8084 -Dinstance.role=consumer`
-   - **Working directory**: `$MODULE_WORKING_DIR$`
-4. Cliquer Apply
+---
 
-### Configuration 2: Producer (8083)
-1. Dupliquer la configuration Consumer
-2. Modifier:
-   - **Name**: `Forecast Producer (8083)`
-   - **VM options**: `-Dserver.port=8083 -Dinstance.role=producer`
-3. Cliquer Apply
+## Common Issues
 
-### Lancer les Deux Instances
-1. Sélectionner "Forecast Consumer (8084)" dans la toolbar
-2. Cliquer le bouton Run (▶️)
-3. Attendre le démarrage complet
-4. Sélectionner "Forecast Producer (8083)"
-5. Cliquer Run (▶️) à nouveau
+**"Connection refused" on port 8033?**
+- Another service using port 8033
+- Kill the process: `lsof -i :8033 | grep LISTEN | awk '{print $2}' | xargs kill`
 
-### 4. Tester avec Postman
+**"Eureka not responding"?**
+- Start Eureka first: `java -jar eureka-server.jar`
 
-**POST** `http://localhost:8083/api/admin/forecasts/quotidiennes`
+**"No forecast data returned"?**
+- Check MongoDB is running: `mongosh localhost:27017`
+- Check OpenMeteo API is reachable: `curl https://api.open-meteo.com/v1/forecast?latitude=35.9&longitude=10.76`
 
-Headers:
-```
-Content-Type: application/json
-```
+**"RabbitMQ connection fails"?**
+- Start RabbitMQ: `rabbitmq-server` or Docker container
 
-Body:
-```json
-{
-  "villeId": "ville-tunis",
-  "date": "2026-12-15",
-  "temperatureMin": 15.0,
-  "temperatureMax": 25.0,
-  "condition": "ENSOLEILLE"
-}
-```
+---
 
-### 5. Vérifier les Résultats
+## Important Notes
 
-**Console Producer (8083)** :
-```
-Notification envoyée à RabbitMQ : Nouvelle prévision quotidienne disponible : ville-tunis le 2026-12-15 (15.0°C - 25.0°C)
-```
+⚠️ **DO NOT CHANGE:**
+- Port 8033 (hardcoded)
+- Service name `forecast-service` (Eureka discovery)
+- Exchange name `skycast.events` (team contract)
 
-**Console Consumer (8084)** :
-```
-===========================
- NOUVELLE NOTIFICATION 
-===========================
-Nouvelle prévision quotidienne disponible : ville-tunis le 2026-12-15 (15.0°C - 25.0°C)
-===========================
-```
+✅ **SAFE TO CONFIGURE:**
+- MongoDB URI (via env var MONGODB_URI)
+- Eureka URL (via env var EUREKA_URL)
+- RabbitMQ credentials (via env vars)
+- Feign timeouts (in application.properties)
 
-**RabbitMQ Interface** : http://localhost:15672 (guest/guest)
-- Queue `forecastQueue` existe
-- 1 consumer connecté
+✅ **AUTO-RUNS:**
+- Auto-sync on user city selection ✓
+- Periodic refresh every 3 hours ✓
+- Event publishing to MS5 ✓
 
-## Test Asynchrone
+---
 
-1. Arrêter consumer (Ctrl+C dans terminal 2)
-2. Créer 2-3 prévisions avec Postman
-3. Vérifier RabbitMQ : Messages "Ready" accumulent
-4. Redémarrer consumer
-5. Observer : Messages consommés immédiatement
+## Next Steps
 
-## Autres Endpoints
+1. Read the full contract: `MS3_CONTRACT.md`
+2. Check the API endpoints: See section 4 in contract
+3. Understand the architecture: See contract section 8-11
+4. Test integration with your MS
+5. Ask questions if something unclear
 
-**GET** `http://localhost:8083/api/forecasts/quotidiennes` - Voir toutes les prévisions
-**GET** `http://localhost:8083/api/forecasts/quotidiennes/ville/ville-tunis` - Par ville
+---
 
-## Villes Disponibles
-- ville-tunis
-- ville-paris
-- ville-london
-
-## Conditions Météo
-- ENSOLEILLE
-- NUAGEUX
-- PLUIE
-- ORAGE
-- NEIGE
-- BROUILLARD
+**Questions?** Check MS3_CONTRACT.md or ask Ilef in chat.
