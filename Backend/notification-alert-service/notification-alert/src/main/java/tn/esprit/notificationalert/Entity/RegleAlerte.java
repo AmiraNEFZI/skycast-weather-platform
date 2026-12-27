@@ -5,11 +5,16 @@ import tn.esprit.notificationalert.Entity.enums.TypeMesure;
 import tn.esprit.notificationalert.Entity.enums.OperateurComparaison;
 
 import java.math.BigDecimal;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 @Entity
 @Table(name = "regles_alerte")
 public class RegleAlerte {
+
+    @OneToMany(mappedBy = "regle", cascade = CascadeType.REMOVE, orphanRemoval = true)
+    private Set<AbonnementAlerte> abonnements = new HashSet<>();
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID) // every Alerte has its own unique UUID

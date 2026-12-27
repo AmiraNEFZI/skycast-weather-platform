@@ -8,6 +8,7 @@ import { SESSION } from '../../core/session/session-provider';
 import { toApiError } from '../../core/auth/api-error';
 import { NotificationApi, NotificationsApi } from './data/notifications-api';
 import { AlertMetric, AlertOperator, AlertRuleDto, AlertRulesApi, alertMetrics, alertOperators } from './data/alert-rules-api';
+import { AlertSubscriptionDto, NotificationChannel, notificationChannels, SubscriptionsApi } from './data/subscriptions-api';
 import { remoteContent } from '../../shared/data/remote-content';
 import { ContentState } from '../../shared/ui/content-state';
 import { FormAction, formValues } from '../../shared/ui/form-action';
@@ -96,6 +97,13 @@ export class AlertsPanel {
 
   private readonly ruleRevision = signal(0);
   protected readonly rules = remoteContent(this.ruleRevision, () => this.loadRules());
+  private readonly subscriptionRevision = signal(0);
+  protected readonly subscriptions = remoteContent(
+    this.subscriptionRevision,
+    () => this.subscriptionsApi.lister(),
+  );
+  protected readonly subscriptionChannels = Object.keys(notificationChannels) as NotificationChannel[];
+  protected readonly channelLabels = notificationChannels;
   protected readonly ruleCity = signal('');
   protected readonly ruleState = signal('');
   protected readonly filteredRules = computed(() => (this.rules.state().value ?? []).filter((rule) =>
@@ -123,6 +131,7 @@ export class AlertsPanel {
     }).pipe(map(({ items, compteur }) => ({ items, totalNonLues: compteur.nombre })));
   });
   protected readonly write = new FormAction();
+  protected readonly subscriptionWrite = new FormAction();
   protected readonly notificationWrite = new FormAction();
   protected readonly editing = signal<AlertRuleView | null>(null);
   protected readonly editorOpen = signal(false);
@@ -133,7 +142,10 @@ export class AlertsPanel {
     ),
   );
 
-  constructor(private readonly rulesApi: AlertRulesApi) {}
+  constructor(
+    private readonly rulesApi: AlertRulesApi,
+    private readonly subscriptionsApi: SubscriptionsApi,
+  ) {}
 
   private loadRules() {
     return this.rulesApi.lister().pipe(
@@ -151,6 +163,24 @@ export class AlertsPanel {
 
   protected refreshRules(): void {
     this.ruleRevision.update((value) => value + 1);
+  }
+
+  protected subscriptionFor(ruleId: string, canal: NotificationChannel): AlertSubscriptionDto | undefined {
+    return this.subscriptions.state().value?.find(
+      (subscription) => subscription.regleId === ruleId && subscription.canal === canal,
+    );
+  }
+
+  protected changerAbonnement(ruleId: string, canal: NotificationChannel): void {
+    this.subscriptionWrite.error.set('');
+    this.subscriptionWrite.done.set(false);
+    const current = this.subscriptionFor(ruleId, canal);
+    const operation = current
+      ? this.subscriptionsApi.retirer(current.id)
+      : this.subscriptionsApi.ajouter(ruleId, canal);
+    this.subscriptionWrite.run(operation, () => {
+      this.subscriptionRevision.update((value) => value + 1);
+    });
   }
 
   protected actualiserNotifications(): void {
@@ -246,7 +276,10 @@ export class AlertsPanel {
 
   protected deleteRule(rule: AlertRuleView): void {
     if (!window.confirm(`Supprimer la règle « ${this.description(rule)} » pour ${rule.cityName} ?`)) return;
-    this.write.run(this.rulesApi.supprimer(rule.id), () => this.refreshRules());
+    this.write.run(this.rulesApi.supprimer(rule.id), () => {
+      this.refreshRules();
+      this.subscriptionRevision.update((value) => value + 1);
+    });
   }
 
   protected description(rule: AlertRuleView): string {

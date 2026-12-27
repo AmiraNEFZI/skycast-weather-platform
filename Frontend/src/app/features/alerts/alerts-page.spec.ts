@@ -8,6 +8,7 @@ import { CITY_CATALOG } from '../locations/data/city-catalog';
 import { City } from '../locations/location';
 import { AlertMetric, AlertRuleDto, AlertRulesApi } from './data/alert-rules-api';
 import { NotificationsApi } from './data/notifications-api';
+import { SubscriptionsApi } from './data/subscriptions-api';
 import { AlertsPanel } from './alerts-page';
 import { Modal } from '../../shared/ui/modal';
 
@@ -44,6 +45,7 @@ describe('AlertsPanel — règles MS5', () => {
         provideRouter([]),
         { provide: AlertRulesApi, useValue: rulesApi },
         { provide: NotificationsApi, useValue: { lister: () => of([]), compterNonLues: () => of({ nombre: 0 }), marquerCommeLue: () => of({}) } },
+        { provide: SubscriptionsApi, useValue: { lister: () => of([]), ajouter: () => of({}), retirer: () => of(undefined) } },
         { provide: SESSION, useValue: { current: signal({ role: 'user', accountId: 'farmer-1', name: 'Farmer 1' }), changes: of(undefined) } },
         { provide: CITY_CATALOG, useValue: { search: () => of([city]), find: () => of(city), nearby: () => of([]) } },
       ],
