@@ -6,6 +6,11 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Service;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageBuilder;
+import org.springframework.amqp.core.MessageProperties;
+
+import java.nio.charset.StandardCharsets;
 
 @Service
 public class AirQualityPublisher {
@@ -24,19 +29,31 @@ public class AirQualityPublisher {
 
     public void envoyerMesures(AirQualityEvent evenement) {
         try {
+            // Transformer l'événement en JSON.
             String json = objectMapper.writeValueAsString(evenement);
 
-            rabbitTemplate.convertAndSend(
-                    "skycast.exchange",
+            // Construire un message AMQP contenant du JSON en UTF-8.
+            Message message = MessageBuilder
+                    .withBody(json.getBytes(StandardCharsets.UTF_8))
+                    .setContentType(MessageProperties.CONTENT_TYPE_JSON)
+                    .setContentEncoding(StandardCharsets.UTF_8.name())
+                    .build();
+
+            rabbitTemplate.send(
+                    "skycast.events",
                     "air-quality.updated",
-                    json
+                    message
             );
-            log.info("Mesures AQI/UV publiées pour la ville {}",
-                    evenement.localisationId());
+
+            log.info(
+                    "Publication AQI/UV demandée pour la ville {}",
+                    evenement.localisationId()
+            );
 
         } catch (JsonProcessingException e) {
             throw new IllegalArgumentException(
-                    "Impossible de convertir les mesures en JSON", e);
+                    "Impossible de convertir les mesures en JSON", e
+            );
         }
     }
 }
