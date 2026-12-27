@@ -73,11 +73,11 @@ services:
     ports:
       - "8033:8033"
     environment:
-      SPRING_DATA_MONGODB_URI: mongodb://host.docker.internal:27017/forecast_db
-      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka:8761/eureka
-      SPRING_RABBITMQ_HOST: host.docker.internal
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://keycloak:8080/realms/SkyCast
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/SkyCast/protocol/openid-connect/certs
+      MONGODB_URI: mongodb://host.docker.internal:27017/forecast_db
+      EUREKA_URL: http://eureka:8761/eureka
+      RABBITMQ_HOST: host.docker.internal
+      KEYCLOAK_ISSUER_URI: http://localhost:8080/realms/SkyCast
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/SkyCast/protocol/openid-connect/certs
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
@@ -95,9 +95,9 @@ services:
     ports:
       - "8085:8085"
     environment:
-      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka:8761/eureka
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://keycloak:8080/realms/SkyCast
-      SKYCAST_SECURITY_ENABLED: false
+      EUREKA_URL: http://eureka:8761/eureka/
+      KEYCLOAK_ISSUER_URI: http://localhost:8080/realms/SkyCast
+      SKYCAST_SECURITY_ENABLED: "true"
       SERVER_PORT: 8085
     depends_on:
       - eureka

@@ -19,7 +19,9 @@
 **Payload JSON:**
 ```json
 {
+  "cityId": 1,
   "villeId": "1",
+  "cityName": "Tunis",
   "synchroniseLe": "2026-12-21T10:30:00Z",
   "nombrePrevisionsHoraires": 24,
   "nombrePrevisionsQuotidiennes": 7,
@@ -28,7 +30,9 @@
 ```
 
 **Champs:**
-- `villeId` (String, requis) : Identifiant MS1 de la ville (ex: "1", "2")
+- `cityId` (Long, requis) : ID numérique MS1 de la ville
+- `villeId` (String, requis) : Identifiant MS1 de la ville en format texte (ex: "1", "2")
+- `cityName` (String, requis) : Nom de la ville
 - `synchroniseLe` (String ISO-8601 UTC, requis) : Date/heure de la synchronisation
 - `nombrePrevisionsHoraires` (Integer, requis) : Nombre de prévisions horaires créées/mises à jour
 - `nombrePrevisionsQuotidiennes` (Integer, requis) : Nombre de prévisions quotidiennes créées/mises à jour
@@ -47,10 +51,12 @@ public class ForecastEventPublisher {
     @Value("${app.rabbitmq.routing-key.previsions-actualisees}")
     private String routingKey;
     
-    public void publishPrevisionsActualisees(String villeId, int nbHoraires, int nbQuotidiennes) {
+    public void publishPrevisionsActualisees(String villeId, String cityName, int nbHoraires, int nbQuotidiennes) {
         try {
             var event = PrevisionsActualiseesEvent.builder()
+                .cityId(Long.parseLong(villeId))
                 .villeId(villeId)
+                .cityName(cityName)
                 .synchroniseLe(Instant.now())
                 .nombrePrevisionsHoraires(nbHoraires)
                 .nombrePrevisionsQuotidiennes(nbQuotidiennes)
@@ -112,13 +118,19 @@ public class LocationEventConsumer {
     
     @RabbitListener(queues = "${app.rabbitmq.queue.location-deleted}")
     public void onLocationDeleted(LocationDeletedEvent event) {
+        // Idempotent: Ignore event if no ID provided
+        if (event.getCityId() == null && event.getVilleId() == null) {
+            log.warn("[MS3][RabbitMQ] location.deleted reçu sans ID – ignoré");
+            return;
+        }
+        
         log.info("[MS3][RabbitMQ] Reçu location.deleted pour ville {} ({})", 
                 event.getVilleId(), event.getCityName());
         
         try {
-            String villeId = event.getVilleId();
+            String villeId = event.getVilleId() != null ? event.getVilleId() : String.valueOf(event.getCityId());
             
-            // Supprimer toutes les données liées
+            // Supprimer toutes les données liées (idempotent - MongoDB deleteBy* doesn't fail if 0 docs)
             long deletedHoraires = horaireRepo.deleteByVilleId(villeId);
             long deletedQuotidiennes = quotidienneRepo.deleteByVilleId(villeId);
             long deletedConfigs = configRepo.deleteByVilleId(villeId);
@@ -166,6 +178,7 @@ spring.rabbitmq.listener.simple.default-requeue-rejected=false
 app.rabbitmq.exchange=skycast.events
 app.rabbitmq.routing-key.previsions-actualisees=previsions.actualisees
 app.rabbitmq.queue.location-deleted=ms3.location-deleted.queue
+app.rabbitmq.queue.atelier-notification=ms3.atelier-notification.queue
 ```
 
 ### RabbitMQConfig.java
@@ -178,6 +191,9 @@ public class RabbitMQConfig {
     
     @Value("${app.rabbitmq.queue.location-deleted}")
     private String locationDeletedQueue;
+    
+    @Value("${app.rabbitmq.queue.atelier-notification}")
+    private String atelierNotificationQueue;
     
     // Exchange commun (contrat: durable=true, autoDelete=false)
     @Bean
@@ -199,17 +215,18 @@ public class RabbitMQConfig {
                 .with("location.deleted");
     }
     
-    // Converter JSON (Jackson2JsonMessageConverter pour Spring Boot 3.x)
+    // Queue MS3 pour atelier (communication inter-instances)
     @Bean
-    public MessageConverter jsonMessageConverter() {
-        return new Jackson2JsonMessageConverter();
+    public Queue atelierNotificationQueue() {
+        return QueueBuilder.durable(atelierNotificationQueue).build();
     }
     
+    // Converter JSON avec INFERRED type precedence
     @Bean
-    public RabbitTemplate rabbitTemplate(ConnectionFactory connectionFactory) {
-        RabbitTemplate template = new RabbitTemplate(connectionFactory);
-        template.setMessageConverter(jsonMessageConverter());
-        return template;
+    public MessageConverter jsonMessageConverter(ObjectMapper objectMapper) {
+        Jackson2JsonMessageConverter converter = new Jackson2JsonMessageConverter(objectMapper);
+        converter.setTypePrecedence(Jackson2JsonMessageConverter.TypePrecedence.INFERRED);
+        return converter;
     }
 }
 ```

@@ -9,6 +9,7 @@ import { ACCOUNT_DEFAULT_CITY } from './features/locations/data/active-city-stor
 import { LOCATIONS_BACKEND } from './features/locations/data/location-config';
 import { authInterceptor } from './core/auth/auth-interceptor';
 import { KeycloakService } from './core/auth/keycloak-service';
+import { PostLoginRedirect } from './core/auth/post-login-redirect';
 import { AUTH_MODE } from './core/config/api-config';
 
 export const appConfig: ApplicationConfig = {
@@ -18,6 +19,8 @@ export const appConfig: ApplicationConfig = {
     provideHttpClient(withInterceptors([authInterceptor])),
     provideAppInitializer(() => {
       if (AUTH_MODE === 'keycloak') {
+        // Initialize Keycloak and post-login redirect
+        inject(PostLoginRedirect);
         return inject(KeycloakService).init();
       }
       return Promise.resolve();

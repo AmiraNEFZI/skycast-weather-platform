@@ -57,6 +57,7 @@ export const routes: Routes = [
       { path: 'catalogue', loadComponent: () => import('./features/admin/catalogue-page').then(({ CataloguePage }) => CataloguePage) },
       { path: 'meteo', loadComponent: () => import('./features/admin/weather-admin-page').then(({ WeatherAdminPage }) => WeatherAdminPage) },
       { path: 'previsions', loadComponent: () => import('./features/admin/forecast-admin-page').then(({ ForecastAdminPage }) => ForecastAdminPage) },
+      { path: 'activites', loadComponent: () => import('./features/admin/activities-admin-page').then(({ ActivitiesAdminPage }) => ActivitiesAdminPage) },
       { path: 'comptes', loadComponent: () => import('./features/admin/accounts-admin-page').then(({ AccountsAdminPage }) => AccountsAdminPage) },
       { path: 'air-et-uv', loadComponent: () => import('./features/admin/air-admin-page').then(({ AirAdminPage }) => AirAdminPage) },
       { path: 'irrigation', loadComponent: () => import('./features/irrigation/irrigation-admin-page').then(({ IrrigationAdminPage }) => IrrigationAdminPage) },

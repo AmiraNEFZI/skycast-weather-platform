@@ -6,10 +6,22 @@ import { toApiError } from '../../../core/auth/api-error';
 
 // ── Types matching forecast-service backend ────────────────────────────────
 
-export type ConditionMeteo = 'ENSOLEILLE' | 'PLUIE';
+export type ConditionMeteo = 'ENSOLEILLE' | 'PARTIELLEMENT_NUAGEUX' | 'NUAGEUX' | 'BROUILLARD' | 'BRUINE' | 'PLUIE' | 'NEIGE' | 'ORAGE';
 export type SourcePrevision = 'OPEN_METEO' | 'MANUELLE';
 export type VerdictActivite = 'FAVORABLE' | 'A_SURVEILLER' | 'DEFAVORABLE' | 'INDETERMINE';
 export type TypeActivite = 'RANDONNEE' | 'PLAGE' | 'PIQUE_NIQUE' | 'SPORT_EXTERIEUR' | 'COURSE' | 'VELO';
+
+export interface CurrentWeather {
+  villeId: string;
+  cityName: string;
+  temperature: number | null;
+  relativeHumidity: number | null;
+  windSpeed: number | null;
+  weatherCode: number | null;
+  condition: string;
+  observationTime: string;    // ISO Instant
+  cachedAt: string;           // ISO Instant
+}
 
 export interface PrevisionHoraire {
   id: string;
@@ -110,6 +122,14 @@ export class ForecastApi {
   getQuotidiennes(villeId: string): Observable<PrevisionQuotidienne[]> {
     return this.http
       .get<PrevisionQuotidienne[]>(`${this.base}/api/forecasts/quotidiennes/${villeId}`)
+      .pipe(catchError((e) => throwError(() => toApiError(e))));
+  }
+
+  // ── Public: Météo actuelle (cachée 10 minutes) ──────────────────────────
+
+  getCurrentWeather(villeId: string): Observable<CurrentWeather> {
+    return this.http
+      .get<CurrentWeather>(`${this.base}/api/forecasts/actuelle/${villeId}`)
       .pipe(catchError((e) => throwError(() => toApiError(e))));
   }
 

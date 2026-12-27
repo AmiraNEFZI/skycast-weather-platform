@@ -29,4 +29,7 @@ public interface PrevisionHoraireRepository extends MongoRepository<PrevisionHor
 
     /** Suppression par ville et source (synchro partielle) */
     void deleteByVilleIdAndSource(String villeId, SourcePrevision source);
+    
+    // Admin statistics
+    long countByModifieLeBetween(LocalDateTime start, LocalDateTime end);
 }

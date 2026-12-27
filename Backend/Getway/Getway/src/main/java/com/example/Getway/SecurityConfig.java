@@ -26,6 +26,8 @@ public class SecurityConfig {
                 .authorizeExchange(exchange -> exchange
                         .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .pathMatchers("/eureka/**", "/actuator/health/**").permitAll()
+                        // OpenAPI docs
+                        .pathMatchers(HttpMethod.GET, "/forecast-service/v3/api-docs").permitAll()
                         // Public reads - no token needed
                         .pathMatchers(HttpMethod.GET, "/api/forecasts/horaires/**").permitAll()
                         .pathMatchers(HttpMethod.GET, "/api/forecasts/quotidiennes/**").permitAll()

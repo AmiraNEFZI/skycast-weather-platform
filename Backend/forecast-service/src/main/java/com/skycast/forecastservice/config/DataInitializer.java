@@ -3,8 +3,10 @@ package com.skycast.forecastservice.config;
 import com.skycast.forecastservice.document.*;
 import com.skycast.forecastservice.enums.*;
 import com.skycast.forecastservice.repository.*;
+import com.skycast.forecastservice.service.SynchronisationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 
@@ -12,6 +14,13 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
+/**
+ * Initialise automatiquement MS3 au démarrage avec:
+ * 1. Configurations de synchronisation pour les villes principales
+ * 2. Première synchronisation automatique pour avoir des données immédiatement
+ * 
+ * Désactiver avec: app.demo-data.enabled=false
+ */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -21,164 +30,117 @@ public class DataInitializer implements CommandLineRunner {
     private final PrevisionQuotidienneRepository quotidienneRepo;
     private final ActivitePlanifieeRepository activiteRepo;
     private final ConfigurationSynchronisationRepository configRepo;
+    private final SynchronisationService synchronisationService;
+
+    @Value("${app.demo-data.enabled:true}")
+    private boolean demoDataEnabled;
+
+    @Value("${app.demo-data.auto-sync:true}")
+    private boolean autoSyncEnabled;
 
     @Override
     public void run(String... args) {
-
-        // Always reseed hourly forecasts with current future timestamps
-        // (past ones are cleaned up by the nightly scheduler)
-        if (configRepo.count() > 0 && horaireRepo.count() > 0) {
-            log.info("[MS3] Database already initialized – skipping.");
+        if (!demoDataEnabled) {
+            log.info("╔════════════════════════════════════════════════════════════╗");
+            log.info("║  [MS3] Demo data DISABLED - Database not initialized      ║");
+            log.info("║  Enable with: app.demo-data.enabled=true                  ║");
+            log.info("╚════════════════════════════════════════════════════════════╝");
             return;
         }
 
-        // If configs exist but horaires are gone (cleaned up), just reseed horaires
-        if (configRepo.count() > 0 && horaireRepo.count() == 0) {
-            log.info("[MS3] Re-seeding hourly forecasts with current timestamps...");
-            String tunis  = "ville-tunis";
-            String paris  = "ville-paris";
-            String london = "ville-london";
-            LocalDateTime base = LocalDateTime.now().plusHours(1).withMinute(0).withSecond(0).withNano(0);
-            seedHoraires(tunis, paris, london, base);
-            log.info("[MS3] Hourly forecasts re-seeded.");
+        // Check if database already has configurations
+        if (configRepo.count() > 0) {
+            log.info("╔════════════════════════════════════════════════════════════╗");
+            log.info("║  [MS3] Database already initialized - Skipping demo data   ║");
+            log.info("║  Current sync configs: {}                                   ║", configRepo.count());
+            log.info("║  Current forecasts: {} hourly, {} daily                     ║", 
+                horaireRepo.count(), quotidienneRepo.count());
+            log.info("╚════════════════════════════════════════════════════════════╝");
             return;
         }
 
-        log.info("[MS3] Initializing database with sample data...");
+        log.info("╔════════════════════════════════════════════════════════════╗");
+        log.info("║            MS3 AUTOMATIC INITIALIZATION                    ║");
+        log.info("╚════════════════════════════════════════════════════════════╝");
 
-        // ── Villes ────────────────────────────────────────────────────────────
-        String tunis   = "ville-tunis";
-        String paris   = "ville-paris";
-        String london  = "ville-london";
+        // ── Villes principales (IDs conformes au contrat MS1) ────────────────
+        List<String> mainCities = List.of(
+            "1",  // Tunis
+            "2",  // Sousse  
+            "3",  // Sfax
+            "4",  // Kairouan
+            "5"   // Bizerte
+        );
 
-        LocalDateTime now = LocalDateTime.now();
-        LocalDate today   = LocalDate.now();
+        log.info("→ Creating sync configurations for {} main cities...", mainCities.size());
 
-        // ── ConfigurationSynchronisation ──────────────────────────────────────
-        configRepo.saveAll(List.of(
-            ConfigurationSynchronisation.builder()
-                .villeId(tunis).active(true).frequenceHeures(3).joursPrevision(7)
-                .derniereSynchro(now.minusHours(1)).statutDerniereSynchro("SUCCES")
-                .modifiePar("admin-1").build(),
-
-            ConfigurationSynchronisation.builder()
-                .villeId(paris).active(true).frequenceHeures(6).joursPrevision(5)
-                .derniereSynchro(now.minusHours(2)).statutDerniereSynchro("SUCCES")
-                .modifiePar("admin-1").build(),
-
-            ConfigurationSynchronisation.builder()
-                .villeId(london).active(false).frequenceHeures(12).joursPrevision(3)
-                .derniereSynchro(now.minusHours(5)).statutDerniereSynchro("ECHEC")
-                .modifiePar("admin-2").build()
-        ));
-
-        // ── PrevisionHoraire – use future timestamps so the nightly cleaner never removes them ──
-        LocalDateTime base = now.plusHours(1).withMinute(0).withSecond(0).withNano(0);
-        seedHoraires(tunis, paris, london, base);
-
-        // ── PrevisionQuotidienne ──────────────────────────────────────────────
-        quotidienneRepo.saveAll(List.of(
-            buildQuotidienne(tunis, today,         18.0, 34.0, ConditionMeteo.ENSOLEILLE),
-            buildQuotidienne(tunis, today.plusDays(1), 20.0, 36.0, ConditionMeteo.ENSOLEILLE),
-            buildQuotidienne(tunis, today.plusDays(2), 17.0, 28.0, ConditionMeteo.PLUIE),
-            buildQuotidienne(tunis, today.plusDays(3), 19.0, 31.0, ConditionMeteo.ENSOLEILLE),
-            buildQuotidienne(tunis, today.plusDays(4), 21.0, 35.0, ConditionMeteo.ENSOLEILLE),
-            buildQuotidienne(tunis, today.plusDays(5), 16.0, 25.0, ConditionMeteo.PLUIE),
-            buildQuotidienne(tunis, today.plusDays(6), 18.0, 29.0, ConditionMeteo.ENSOLEILLE),
-
-            buildQuotidienne(paris, today,         8.0,  15.0, ConditionMeteo.PLUIE),
-            buildQuotidienne(paris, today.plusDays(1), 9.0,  17.0, ConditionMeteo.ENSOLEILLE),
-            buildQuotidienne(paris, today.plusDays(2), 7.0,  14.0, ConditionMeteo.PLUIE),
-            buildQuotidienne(paris, today.plusDays(3), 10.0, 18.0, ConditionMeteo.ENSOLEILLE),
-
-            buildQuotidienne(london, today,         6.0,  11.0, ConditionMeteo.PLUIE),
-            buildQuotidienne(london, today.plusDays(1), 7.0,  13.0, ConditionMeteo.PLUIE),
-            buildQuotidienne(london, today.plusDays(2), 8.0,  14.0, ConditionMeteo.ENSOLEILLE)
-        ));
-
-        // ── ActivitePlanifiee ─────────────────────────────────────────────────
-        activiteRepo.saveAll(List.of(
-            buildActivite(tunis, "user-1", "Randonnée Sidi Bou Said",
-                TypeActivite.RANDONNEE, today.plusDays(1),
-                VerdictActivite.A_SURVEILLER, "Chaleur élevée prévue (36.0 °C) – hydratation conseillée.",
-                "Départ à 7h pour éviter la chaleur"),
-
-            buildActivite(tunis, "user-1", "Plage La Marsa",
-                TypeActivite.PLAGE, today.plusDays(3),
-                VerdictActivite.FAVORABLE, "Conditions météo favorables pour votre activité.",
-                null),
-
-            buildActivite(paris, "user-2", "Pique-nique Champs de Mars",
-                TypeActivite.PIQUE_NIQUE, today.plusDays(1),
-                VerdictActivite.DEFAVORABLE, "Pluie prévue ce jour – activité déconseillée.",
-                "Reporter si pluie confirmée"),
-
-            buildActivite(paris, "user-2", "Sport Bois de Boulogne",
-                TypeActivite.SPORT_EXTERIEUR, today.plusDays(2),
-                VerdictActivite.FAVORABLE, "Conditions météo favorables pour votre activité.",
-                null),
-
-            buildActivite(london, "user-3", "Randonnée Hyde Park",
-                TypeActivite.RANDONNEE, today.plusDays(2),
-                VerdictActivite.DEFAVORABLE, "Pluie prévue ce jour – activité déconseillée.",
-                "Prévoir imperméable"),
-
-            buildActivite(tunis, "user-3", "Sport Lac de Tunis",
-                TypeActivite.SPORT_EXTERIEUR, today.plusDays(4),
-                VerdictActivite.A_SURVEILLER, "Chaleur élevée prévue (35.0 °C) – hydratation conseillée.",
-                null)
-        ));
-
-        log.info("[MS3] Sample data inserted: 3 configs, 13 hourly, 14 daily, 6 activities.");
-    }
-
-    private void seedHoraires(String tunis, String paris, String london, LocalDateTime base) {
-        // 24 future hourly forecasts per city (base+1h, base+2h ... base+24h)
-        List<PrevisionHoraire> list = new java.util.ArrayList<>();
-        double[] tunisTemps  = {24, 26, 28, 31, 33, 32, 30, 29, 27, 25, 23, 22, 23, 25, 27, 30, 31, 29, 27, 25, 23, 22, 21, 22};
-        int[]    tunisProb   = {5,  5,  10, 10, 15, 20, 25, 40, 55, 60, 50, 40, 30, 20, 15, 10, 10, 10, 10, 10, 5,  5,  5,  5 };
-        double[] parisTemps  = {12, 11, 11, 10, 10, 11, 12, 13, 14, 15, 15, 16, 15, 14, 13, 12, 11, 11, 10, 10, 10, 10, 10, 11};
-        int[]    parisProb   = {65, 70, 72, 70, 65, 55, 40, 30, 25, 20, 20, 25, 30, 35, 40, 50, 60, 65, 68, 70, 68, 65, 60, 58};
-        double[] londonTemps = {9,  8,  8,  7,  7,  8,  9,  10, 11, 11, 11, 11, 10, 10, 9,  9,  9,  8,  8,  8,  8,  8,  8,  9 };
-        int[]    londonProb  = {80, 82, 85, 85, 82, 78, 72, 65, 55, 50, 50, 52, 55, 60, 65, 70, 75, 78, 80, 80, 78, 75, 72, 70};
-
-        for (int i = 0; i < 24; i++) {
-            LocalDateTime t = base.plusHours(i);
-            list.add(buildHoraire(tunis,  t, tunisTemps[i],  tunisProb[i],  tunisProb[i]  >= 50 ? ConditionMeteo.PLUIE : ConditionMeteo.ENSOLEILLE));
-            list.add(buildHoraire(paris,  t, parisTemps[i],  parisProb[i],  parisProb[i]  >= 50 ? ConditionMeteo.PLUIE : ConditionMeteo.ENSOLEILLE));
-            list.add(buildHoraire(london, t, londonTemps[i], londonProb[i], londonProb[i] >= 50 ? ConditionMeteo.PLUIE : ConditionMeteo.ENSOLEILLE));
-        }
-        // Use upsert-style: only save if not already there
-        list.forEach(h -> {
-            if (!horaireRepo.existsByVilleIdAndDateHeure(h.getVilleId(), h.getDateHeure())) {
-                horaireRepo.save(h);
-            }
+        // Create sync configurations for main cities
+        mainCities.forEach(cityId -> {
+            ConfigurationSynchronisation config = ConfigurationSynchronisation.builder()
+                .villeId(cityId)
+                .active(true)
+                .frequenceHeures(6)  // Every 6 hours
+                .joursPrevision(7)   // 7 days forecast
+                .derniereSynchro(null)
+                .statutDerniereSynchro(null)
+                .modifiePar("system-auto-init")
+                .build();
+            
+            configRepo.save(config);
+            log.info("  ✓ Sync config created for city {}", cityId);
         });
-    }
 
-    private PrevisionHoraire buildHoraire(String villeId, LocalDateTime dateHeure,
-                                           Double temp, Integer prob, ConditionMeteo cond) {
-        return PrevisionHoraire.builder()
-                .villeId(villeId).dateHeure(dateHeure).temperature(temp)
-                .probabilitePluie(prob).condition(cond)
-                .source(SourcePrevision.OPEN_METEO)
-                .modifieLe(LocalDateTime.now()).build();
-    }
+        log.info("✓ {} sync configurations created successfully", mainCities.size());
 
-    private PrevisionQuotidienne buildQuotidienne(String villeId, LocalDate date,
-                                                   Double min, Double max, ConditionMeteo cond) {
-        return PrevisionQuotidienne.builder()
-                .villeId(villeId).date(date).temperatureMin(min).temperatureMax(max)
-                .condition(cond).source(SourcePrevision.OPEN_METEO)
-                .modifieLe(LocalDateTime.now()).build();
-    }
+        // ── Automatic Initial Synchronization ────────────────────────────────
+        if (autoSyncEnabled) {
+            log.info("\n→ Launching initial synchronization for all cities...");
+            log.info("  (This may take 10-30 seconds depending on network speed)");
+            
+            int successCount = 0;
+            int failCount = 0;
 
-    private ActivitePlanifiee buildActivite(String villeId, String auteurId, String titre,
-                                             TypeActivite type, LocalDate date,
-                                             VerdictActivite verdict, String resume, String commentaire) {
-        return ActivitePlanifiee.builder()
-                .villeId(villeId).auteurId(auteurId).titre(titre).typeActivite(type)
-                .dateActivite(date).verdict(verdict).resume(resume).commentaire(commentaire)
-                .creeLe(LocalDateTime.now()).modifieLe(LocalDateTime.now()).build();
+            for (String cityId : mainCities) {
+                try {
+                    log.info("  → Synchronizing city {}...", cityId);
+                    synchronisationService.forcerSynchronisation(cityId);
+                    successCount++;
+                    log.info("    ✓ City {} synchronized successfully", cityId);
+                    
+                    // Small delay to avoid rate limiting
+                    Thread.sleep(500);
+                    
+                } catch (Exception e) {
+                    failCount++;
+                    log.warn("    ✗ Failed to sync city {}: {}", cityId, e.getMessage());
+                    log.info("      (City might not exist in MS1, or OpenMeteo API unavailable)");
+                }
+            }
+
+            // Final summary
+            long totalHourly = horaireRepo.count();
+            long totalDaily = quotidienneRepo.count();
+
+            log.info("\n╔════════════════════════════════════════════════════════════╗");
+            log.info("║           INITIALIZATION COMPLETE                          ║");
+            log.info("╠════════════════════════════════════════════════════════════╣");
+            log.info("║  Sync configs created: {}                                   ║", mainCities.size());
+            log.info("║  Cities synchronized:  {} success, {} failed                ║", successCount, failCount);
+            log.info("║  Forecasts imported:   {} hourly, {} daily                  ║", totalHourly, totalDaily);
+            log.info("╠════════════════════════════════════════════════════════════╣");
+            if (totalHourly > 0 || totalDaily > 0) {
+                log.info("║  ✓ MS3 is READY! Forecasts available immediately          ║");
+            } else {
+                log.info("║  ⚠ No forecasts imported - Check MS1 and OpenMeteo API    ║");
+            }
+            log.info("╚════════════════════════════════════════════════════════════╝");
+
+        } else {
+            log.info("\n╔════════════════════════════════════════════════════════════╗");
+            log.info("║  Auto-sync DISABLED - Run manual sync:                    ║");
+            log.info("║  POST /api/admin/sync/1 (requires admin JWT token)        ║");
+            log.info("║  Or enable with: app.demo-data.auto-sync=true             ║");
+            log.info("╚════════════════════════════════════════════════════════════╝");
+        }
     }
 }

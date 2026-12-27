@@ -1,6 +1,5 @@
 package com.skycast.forecastservice.service;
 
-import com.skycast.forecastservice.client.MS1LocationClient;
 import com.skycast.forecastservice.document.ConfigurationSynchronisation;
 import com.skycast.forecastservice.dto.request.ConfigurationSynchronisationRequest;
 import com.skycast.forecastservice.dto.response.ConfigurationSynchronisationResponse;
@@ -9,7 +8,6 @@ import com.skycast.forecastservice.exception.ResourceNotFoundException;
 import com.skycast.forecastservice.repository.ConfigurationSynchronisationRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -21,15 +19,12 @@ import java.util.stream.Collectors;
 public class ConfigurationSynchronisationService {
 
     private final ConfigurationSynchronisationRepository repository;
-    private final MS1LocationClient ms1Client;
-
-    @Value("${ms1.verification.enabled:false}")
-    private boolean ms1VerificationEnabled;
+    private final VilleService villeService;
 
     // ── CRUD Admin ────────────────────────────────────────────────────────────
 
     public ConfigurationSynchronisationResponse creer(ConfigurationSynchronisationRequest request, String adminId) {
-        verifierVilleSiNecessaire(request.getVilleId());
+        villeService.verifier(request.getVilleId());
 
         if (repository.existsByVilleId(request.getVilleId())) {
             throw new ConflictException(
@@ -94,26 +89,6 @@ public class ConfigurationSynchronisationService {
     private ConfigurationSynchronisation findOrThrow(String id) {
         return repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Configuration introuvable : " + id));
-    }
-
-    /**
-     * Verifies the city exists in MS1 only when ms1.verification.enabled=true.
-     * When MS1 is offline (dev mode), the check is skipped with a warning.
-     */
-    private void verifierVilleSiNecessaire(String villeId) {
-        if (!ms1VerificationEnabled) {
-            log.warn("[MS3] MS1 verification disabled – skipping city check for villeId={}", villeId);
-            return;
-        }
-        try {
-            ms1Client.getVilleById(Long.parseLong(villeId));
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("villeId invalide (doit être numérique): " + villeId);
-        } catch (feign.FeignException.NotFound e) {
-            throw new ResourceNotFoundException("Ville introuvable dans MS1 : " + villeId);
-        } catch (Exception e) {
-            log.warn("[MS3] MS1 unavailable, skipping city verification for villeId={}: {}", villeId, e.getMessage());
-        }
     }
 
     private ConfigurationSynchronisationResponse toResponse(ConfigurationSynchronisation doc) {

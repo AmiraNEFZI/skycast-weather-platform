@@ -1,0 +1,14 @@
+{
+  "username": "admin@skycast.com",
+  "email": "admin@skycast.com",
+  "enabled": true,
+  "emailVerified": true,
+  "credentials": [
+    {
+      "type": "password",
+      "value": "admin",
+      "temporary": false
+    }
+  ],
+  "realmRoles": ["admin", "user"]
+}

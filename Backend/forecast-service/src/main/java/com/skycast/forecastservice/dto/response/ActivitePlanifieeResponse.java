@@ -13,6 +13,7 @@ import java.time.LocalDateTime;
 public class ActivitePlanifieeResponse {
     private String id;
     private String villeId;
+    private String villeNom; // Nom de la ville depuis MS1
     private String titre;
     private TypeActivite typeActivite;
     private LocalDate dateActivite;

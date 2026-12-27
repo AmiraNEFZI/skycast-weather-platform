@@ -16,12 +16,11 @@ export class KeycloakService {
 
   async init(): Promise<void> {
     try {
-      await this.kc.init({
+      const authenticated = await this.kc.init({
         onLoad: 'check-sso',
         pkceMethod: 'S256',
-        checkLoginIframe: false,
-        silentCheckSsoRedirectUri: window.location.origin + '/silent-check-sso.html',
       });
+      console.log('[Keycloak] Initialized successfully, authenticated:', authenticated);
       this.updateSession();
 
       // Rafraîchir le jeton automatiquement toutes les 30s si connecté
@@ -32,14 +31,27 @@ export class KeycloakService {
           });
         }, 30_000);
       }
+      
+      // Trigger initial session update for PostLoginRedirect
+      if (authenticated) {
+        console.log('[Keycloak] User authenticated on init, triggering session change');
+        this.transitionsSubject.next();
+      }
     } catch (error) {
+      console.error('[Keycloak] Erreur détaillée:', error);
       console.warn('[Keycloak] Initialisation échouée, démarrage en mode Visiteur', error);
-      this.updateSession();
+      this.sessionSignal.set({ role: 'visitor' });
     }
   }
 
   login(): void {
-    this.kc.login({ redirectUri: window.location.href });
+    // Store current URL to redirect back after login
+    sessionStorage.setItem('pre-login-url', window.location.pathname);
+    this.kc.login({ redirectUri: window.location.origin });
+  }
+
+  register(): void {
+    this.kc.register({ redirectUri: window.location.href });
   }
 
   logout(): void {

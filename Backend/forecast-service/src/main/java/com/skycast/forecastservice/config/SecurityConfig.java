@@ -37,6 +37,7 @@ public class SecurityConfig {
                 // Public reads - no token needed
                 .requestMatchers(HttpMethod.GET, "/api/forecasts/horaires/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/forecasts/quotidiennes/**").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/forecasts/actuelle/**").permitAll()
                 // Admin endpoints - require ADMIN role
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 // Activities endpoints - require USER or ADMIN role

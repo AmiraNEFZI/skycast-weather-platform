@@ -28,4 +28,7 @@ public interface PrevisionQuotidienneRepository extends MongoRepository<Previsio
 
     /** Suppression par ville et source (synchro partielle) */
     void deleteByVilleIdAndSource(String villeId, SourcePrevision source);
+    
+    // Admin statistics  
+    long countByModifieLeBetween(java.time.LocalDateTime start, java.time.LocalDateTime end);
 }

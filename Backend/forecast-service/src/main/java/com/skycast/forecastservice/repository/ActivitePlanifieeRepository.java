@@ -1,6 +1,8 @@
 package com.skycast.forecastservice.repository;
 
 import com.skycast.forecastservice.document.ActivitePlanifiee;
+import com.skycast.forecastservice.enums.TypeActivite;
+import com.skycast.forecastservice.enums.VerdictActivite;
 import org.springframework.data.mongodb.repository.MongoRepository;
 import org.springframework.stereotype.Repository;
 
@@ -27,4 +29,13 @@ public interface ActivitePlanifieeRepository extends MongoRepository<ActivitePla
 
     /** Nettoyage par date d'activité passée */
     List<ActivitePlanifiee> findByDateActiviteBefore(LocalDate date);
+    
+    // Admin statistics queries
+    long countByTypeActivite(TypeActivite type);
+    long countByVerdict(VerdictActivite verdict);
+    long countByCreeLeBetween(LocalDateTime start, LocalDateTime end);
+    List<ActivitePlanifiee> findTop10ByOrderByCreeLe();
+    
+    // Moderation queries
+    List<ActivitePlanifiee> findByStatutModeration(com.skycast.forecastservice.enums.StatutModeration statut);
 }

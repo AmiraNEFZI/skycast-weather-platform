@@ -18,4 +18,7 @@ public interface ConfigurationSynchronisationRepository extends MongoRepository<
     List<ConfigurationSynchronisation> findByActiveTrue();
 
     void deleteByVilleId(String villeId);
+    
+    // Admin statistics
+    long countByActive(Boolean active);
 }

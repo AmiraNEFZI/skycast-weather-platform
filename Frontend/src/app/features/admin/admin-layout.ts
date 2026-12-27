@@ -1,6 +1,8 @@
 import { Component, inject } from '@angular/core';
 import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { CommonModule } from '@angular/common';
+import { KeycloakService } from '../../core/auth/keycloak-service';
+import { SESSION } from '../../core/session/session-provider';
 
 @Component({
   selector: 'app-admin-layout',
@@ -47,6 +49,9 @@ import { CommonModule } from '@angular/common';
             <a routerLink="/administration/irrigation" routerLinkActive="active" class="nav-item">
               💧 Irrigation
             </a>
+            <a routerLink="/administration/activites" routerLinkActive="active" class="nav-item">
+              📋 Activités Utilisateurs
+            </a>
           </div>
 
           <div class="nav-section">
@@ -81,7 +86,7 @@ import { CommonModule } from '@angular/common';
             <div class="admin-user">
               <div class="user-avatar">👨‍💼</div>
               <div class="user-info">
-                <div class="user-name">Admin SkyCast</div>
+                <div class="user-name">{{ getAdminName() }}</div>
                 <div class="user-role">Administrateur</div>
               </div>
             </div>
@@ -345,6 +350,8 @@ import { CommonModule } from '@angular/common';
 })
 export class AdminLayout {
   private router = inject(Router);
+  private keycloak = inject(KeycloakService);
+  private session = inject(SESSION).current;
 
   protected getCurrentPage(): string {
     const url = this.router.url;
@@ -354,6 +361,7 @@ export class AdminLayout {
     if (url.includes('meteo')) return 'Météo';
     if (url.includes('air-et-uv')) return 'Air et UV';
     if (url.includes('irrigation')) return 'Irrigation';
+    if (url.includes('activites')) return 'Activités';
     if (url.includes('comptes')) return 'Comptes';
     return 'Administration';
   }
@@ -364,7 +372,11 @@ export class AdminLayout {
   }
 
   protected logout(): void {
-    // TODO: Implement real logout
-    this.router.navigate(['/login']);
+    this.keycloak.logout();
+  }
+
+  protected getAdminName(): string {
+    const currentSession = this.session();
+    return currentSession.role !== 'visitor' ? currentSession.name : 'Admin SkyCast';
   }
 }

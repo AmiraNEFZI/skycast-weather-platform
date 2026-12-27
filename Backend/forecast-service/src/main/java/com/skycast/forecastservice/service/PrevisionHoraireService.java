@@ -39,8 +39,12 @@ public class PrevisionHoraireService {
     }
 
     public List<PrevisionHoraireResponse> getByVilleId(String villeId) {
+        // Return forecasts from CURRENT HOUR onwards (not past data)
+        LocalDateTime now = LocalDateTime.now();
         return repository.findByVilleIdOrderByDateHeureAsc(villeId)
                 .stream()
+                .filter(p -> !p.getDateHeure().isBefore(now)) // Only current and future hours
+                .limit(24) // Max 24 hours
                 .map(this::toResponse)
                 .collect(Collectors.toList());
     }

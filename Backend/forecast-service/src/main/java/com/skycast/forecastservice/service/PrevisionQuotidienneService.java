@@ -45,8 +45,12 @@ public class PrevisionQuotidienneService {
     }
 
     public List<PrevisionQuotidienneResponse> getByVilleId(String villeId) {
+        // Return forecasts from TODAY onwards (not past data)
+        java.time.LocalDate today = java.time.LocalDate.now();
         return repository.findByVilleIdOrderByDateAsc(villeId)
                 .stream()
+                .filter(p -> !p.getDate().isBefore(today)) // Only current and future dates
+                .limit(7) // Max 7 days
                 .map(this::toResponse)
                 .collect(Collectors.toList());
     }

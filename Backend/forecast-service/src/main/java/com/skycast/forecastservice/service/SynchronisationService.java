@@ -1,6 +1,5 @@
 package com.skycast.forecastservice.service;
 
-import com.skycast.forecastservice.client.MS1LocationClient;
 import com.skycast.forecastservice.client.dto.VilleDto;
 import com.skycast.forecastservice.document.ConfigurationSynchronisation;
 import com.skycast.forecastservice.document.PrevisionHoraire;
@@ -8,10 +7,8 @@ import com.skycast.forecastservice.document.PrevisionQuotidienne;
 import com.skycast.forecastservice.enums.ConditionMeteo;
 import com.skycast.forecastservice.enums.SourcePrevision;
 import com.skycast.forecastservice.exception.ResourceNotFoundException;
-import com.skycast.forecastservice.exception.ServiceUnavailableException;
 import com.skycast.forecastservice.messaging.event.PrevisionsActualiseesEvent;
 import com.skycast.forecastservice.repository.ConfigurationSynchronisationRepository;
-import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -35,7 +32,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class SynchronisationService {
 
-    private final MS1LocationClient ms1Client;
+    private final VilleService villeService;
     private final ConfigurationSynchronisationRepository configRepository;
     private final PrevisionHoraireService previsionHoraireService;
     private final PrevisionQuotidienneService previsionQuotidienneService;
@@ -51,8 +48,8 @@ public class SynchronisationService {
     private static final String OPEN_METEO_URL =
         "https://api.open-meteo.com/v1/forecast"
         + "?latitude={lat}&longitude={lon}"
-        + "&hourly=temperature_2m,precipitation_probability"
-        + "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+        + "&hourly=temperature_2m,precipitation_probability,weather_code"
+        + "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code"
         + "&timezone={tz}&forecast_days={days}";
 
     // ── Point d'entrée public ─────────────────────────────────────────────────
@@ -71,18 +68,19 @@ public class SynchronisationService {
     /**
      * Synchronise toutes les villes dont la configuration est active
      * et dont la prochaine synchro est due. Appelé par le scheduler.
+     * Retente également les configurations avec statut ECHEC.
      */
     public void synchroniserVillesDues() {
         List<ConfigurationSynchronisation> actives = configRepository.findByActiveTrue();
         LocalDateTime now = LocalDateTime.now();
 
         actives.forEach(config -> {
-            if (estDue(config, now)) {
+            if (estDue(config, now) || "ECHEC".equals(config.getStatutDerniereSynchro())) {
                 try {
                     synchroniser(config);
                 } catch (Exception e) {
                     log.error("[MS3] Échec de la synchronisation pour villeId={} : {}", config.getVilleId(), e.getMessage());
-                    configRepository.save(config); // statut déjà mis à ECHEC dans synchroniser()
+                    // statut déjà mis à ECHEC dans synchroniser()
                 }
             }
         });
@@ -98,14 +96,10 @@ public class SynchronisationService {
         // 1. Récupérer les coordonnées depuis MS1
         VilleDto ville;
         try {
-            Long cityId = Long.parseLong(villeId);
-            ville = ms1Client.getVilleById(cityId);
-        } catch (NumberFormatException e) {
+            ville = villeService.getVille(villeId);
+        } catch (Exception e) {
             marquerEchec(config);
-            throw new IllegalArgumentException("villeId invalide (doit être numérique): " + villeId);
-        } catch (FeignException e) {
-            marquerEchec(config);
-            throw new ServiceUnavailableException("MS1 indisponible pour villeId=" + villeId);
+            throw e; // Re-throw to let caller handle
         }
 
         // 2. Appeler Open-Meteo
@@ -118,12 +112,14 @@ public class SynchronisationService {
                     config.getJoursPrevision());
         } catch (Exception e) {
             marquerEchec(config);
-            throw new ServiceUnavailableException("Open-Meteo indisponible pour villeId=" + villeId);
+            log.error("[MS3] Échec Open-Meteo pour villeId={}: {}", villeId, e.getMessage());
+            throw new RuntimeException("Open-Meteo indisponible pour villeId=" + villeId);
         }
 
         if (body == null) {
             marquerEchec(config);
-            throw new ServiceUnavailableException("Réponse vide d'Open-Meteo pour villeId=" + villeId);
+            log.error("[MS3] Réponse vide d'Open-Meteo pour villeId={}", villeId);
+            throw new RuntimeException("Réponse vide d'Open-Meteo pour villeId=" + villeId);
         }
 
         // 3. Parser et persister les prévisions horaires
@@ -140,14 +136,23 @@ public class SynchronisationService {
         // 6. Recalculer les verdicts des activités à venir
         activitePlanifieeService.recalculerVerdictsPourVille(villeId);
 
-        // 7. Publier l'événement PrevisionsActualisees → MS5
-        PrevisionsActualiseesEvent event = PrevisionsActualiseesEvent.builder()
-                .villeId(villeId)
-                .synchroniseLe(LocalDateTime.now())
-                .nombrePrevisionsHoraires(nbHoraires)
-                .nombrePrevisionsQuotidiennes(nbQuotidiennes)
-                .build();
-        rabbitTemplate.convertAndSend(exchange, routingKeyPrevisions, event);
+        // 7. Publier l'événement PrevisionsActualisees → MS5, MS7
+        try {
+            PrevisionsActualiseesEvent event = PrevisionsActualiseesEvent.builder()
+                    .cityId(ville.getId())
+                    .villeId(villeId)
+                    .cityName(ville.getName())
+                    .synchroniseLe(java.time.Instant.now())
+                    .nombrePrevisionsHoraires(nbHoraires)
+                    .nombrePrevisionsQuotidiennes(nbQuotidiennes)
+                    .occurredAt(java.time.Instant.now())
+                    .build();
+            rabbitTemplate.convertAndSend(exchange, routingKeyPrevisions, event);
+            log.debug("[MS3] Événement PrevisionsActualisees publié pour villeId={}", villeId);
+        } catch (Exception e) {
+            log.warn("[MS3] Échec publication RabbitMQ pour villeId={}: {}", villeId, e.getMessage());
+            // Don't fail the sync request if RabbitMQ is down
+        }
 
         log.info("[MS3] Synchronisation réussie pour villeId={} – {} horaires, {} quotidiennes",
                 villeId, nbHoraires, nbQuotidiennes);
@@ -162,6 +167,7 @@ public class SynchronisationService {
             List<String> times = (List<String>) hourly.get("time");
             List<Double> temperatures = (List<Double>) hourly.get("temperature_2m");
             List<Integer> precipProbs = (List<Integer>) hourly.get("precipitation_probability");
+            List<Integer> weatherCodes = (List<Integer>) hourly.get("weather_code");
 
             if (times == null) return 0;
 
@@ -170,7 +176,15 @@ public class SynchronisationService {
                 LocalDateTime dateHeure = LocalDateTime.parse(times.get(i));
                 Double temp = (temperatures != null && i < temperatures.size()) ? temperatures.get(i) : null;
                 Integer prob = (precipProbs != null && i < precipProbs.size()) ? precipProbs.get(i) : 0;
-                ConditionMeteo condition = (prob != null && prob >= 50) ? ConditionMeteo.PLUIE : ConditionMeteo.ENSOLEILLE;
+                Integer code = (weatherCodes != null && i < weatherCodes.size()) ? weatherCodes.get(i) : 0;
+                
+                // Parse Number objects correctly from Open-Meteo (can be Integer or Double)
+                if (temp instanceof Number) temp = ((Number) temp).doubleValue();
+                if (prob instanceof Number) prob = ((Number) prob).intValue();
+                if (code instanceof Number) code = ((Number) code).intValue();
+                
+                // Map weather code to condition
+                ConditionMeteo condition = mapWeatherCodeToCondition(code);
 
                 previsions.add(PrevisionHoraire.builder()
                         .villeId(villeId)
@@ -201,6 +215,7 @@ public class SynchronisationService {
             List<Double> tempMax = (List<Double>) daily.get("temperature_2m_max");
             List<Double> tempMin = (List<Double>) daily.get("temperature_2m_min");
             List<Integer> precipProbs = (List<Integer>) daily.get("precipitation_probability_max");
+            List<Integer> weatherCodes = (List<Integer>) daily.get("weather_code");
 
             if (dates == null) return 0;
 
@@ -210,7 +225,16 @@ public class SynchronisationService {
                 Double max = (tempMax != null && i < tempMax.size()) ? tempMax.get(i) : null;
                 Double min = (tempMin != null && i < tempMin.size()) ? tempMin.get(i) : null;
                 Integer prob = (precipProbs != null && i < precipProbs.size()) ? precipProbs.get(i) : 0;
-                ConditionMeteo condition = (prob != null && prob >= 50) ? ConditionMeteo.PLUIE : ConditionMeteo.ENSOLEILLE;
+                Integer code = (weatherCodes != null && i < weatherCodes.size()) ? weatherCodes.get(i) : 0;
+                
+                // Parse Number objects correctly from Open-Meteo (can be Integer or Double)
+                if (max instanceof Number) max = ((Number) max).doubleValue();
+                if (min instanceof Number) min = ((Number) min).doubleValue();
+                if (prob instanceof Number) prob = ((Number) prob).intValue();
+                if (code instanceof Number) code = ((Number) code).intValue();
+                
+                // Map weather code to condition
+                ConditionMeteo condition = mapWeatherCodeToCondition(code);
 
                 previsions.add(PrevisionQuotidienne.builder()
                         .villeId(villeId)
@@ -229,6 +253,32 @@ public class SynchronisationService {
             log.warn("[MS3] Erreur parsing prévisions quotidiennes pour villeId={} : {}", villeId, e.getMessage());
             return 0;
         }
+    }
+
+    /**
+     * Map Open-Meteo weather code to SkyCast condition.
+     * Based on WMO Weather interpretation codes.
+     */
+    private ConditionMeteo mapWeatherCodeToCondition(Integer code) {
+        if (code == null) return ConditionMeteo.ENSOLEILLE;
+
+        return switch (code) {
+            case 0 -> ConditionMeteo.ENSOLEILLE;              // Clear sky
+            case 1, 2 -> ConditionMeteo.PARTIELLEMENT_NUAGEUX; // Mainly clear, partly cloudy
+            case 3 -> ConditionMeteo.NUAGEUX;                 // Overcast
+            case 45, 48 -> ConditionMeteo.BROUILLARD;         // Fog
+            case 51, 53, 55 -> ConditionMeteo.BRUINE;         // Drizzle
+            case 56, 57 -> ConditionMeteo.BRUINE;             // Freezing drizzle
+            case 61, 63, 65 -> ConditionMeteo.PLUIE;          // Rain
+            case 66, 67 -> ConditionMeteo.PLUIE;              // Freezing rain
+            case 71, 73, 75 -> ConditionMeteo.NEIGE;          // Snow fall
+            case 77 -> ConditionMeteo.NEIGE;                  // Snow grains
+            case 80, 81, 82 -> ConditionMeteo.PLUIE;          // Rain showers
+            case 85, 86 -> ConditionMeteo.NEIGE;              // Snow showers
+            case 95 -> ConditionMeteo.ORAGE;                  // Thunderstorm
+            case 96, 99 -> ConditionMeteo.ORAGE;              // Thunderstorm with hail
+            default -> ConditionMeteo.ENSOLEILLE;
+        };
     }
 
     private void marquerEchec(ConfigurationSynchronisation config) {

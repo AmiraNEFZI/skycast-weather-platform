@@ -26,9 +26,16 @@ public class LocationDeletedListener {
 
     @RabbitListener(queues = "${app.rabbitmq.queue.location-deleted}")
     public void handleLocationDeleted(LocationDeletedEvent event) {
-        String villeId = event.getVilleId();
-        log.info("[MS3] LocationDeleted reçu pour villeId={}", villeId);
+        // Idempotent: Ignore event if no ID provided
+        if (event.getCityId() == null && event.getVilleId() == null) {
+            log.warn("[MS3] LocationDeleted reçu sans cityId ni villeId – ignoré");
+            return;
+        }
 
+        String villeId = event.getVilleId() != null ? event.getVilleId() : String.valueOf(event.getCityId());
+        log.info("[MS3] LocationDeleted reçu pour villeId={} cityName={}", villeId, event.getCityName());
+
+        // Idempotent deletion: MongoDB deleteBy* methods are idempotent (succeed even if 0 docs found)
         previsionHoraireRepository.deleteByVilleId(villeId);
         previsionQuotidienneRepository.deleteByVilleId(villeId);
         activitePlanifieeRepository.deleteByVilleId(villeId);

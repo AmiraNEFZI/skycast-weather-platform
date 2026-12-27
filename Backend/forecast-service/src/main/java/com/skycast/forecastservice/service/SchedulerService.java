@@ -30,8 +30,8 @@ public class SchedulerService {
     private final PrevisionQuotidienneRepository previsionQuotidienneRepository;
     private final ActivitePlanifieeRepository activitePlanifieeRepository;
 
-    /** Vérifie toutes les 30 minutes quelles villes doivent être synchronisées. */
-    @Scheduled(fixedDelayString = "PT30M")
+    /** Vérifie toutes les 30 minutes quelles villes doivent être synchronisées. Initial delay: 1 minute. */
+    @Scheduled(fixedDelayString = "PT30M", initialDelayString = "PT1M")
     public void synchroniserVillesDues() {
         log.info("[MS3][Scheduler] Vérification des synchronisations dues...");
         try {

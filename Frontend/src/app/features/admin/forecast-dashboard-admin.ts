@@ -1,7 +1,8 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ForecastApi } from '../forecasts/data/forecast-api';
-import { CatalogStore } from '../locations/data/city-catalog';
+import { AdminApiService, AdminStatistics } from '../../core/api/admin-api.service';
+import { interval } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 interface StatCard {
   title: string;
@@ -17,116 +18,135 @@ interface StatCard {
   imports: [CommonModule],
   template: `
     <div class="admin-dashboard">
-      <div class="dashboard-header">
-        <div>
-          <h1>📊 Dashboard Prévisions (MS3)</h1>
-          <p class="subtitle">Vue d'ensemble de votre microservice</p>
+      @if (loading() && !statistics()) {
+        <div class="loading-state">
+          <div class="spinner"></div>
+          <p>Chargement des statistiques...</p>
         </div>
-        <button class="btn-refresh" (click)="refresh()">
-          🔄 Actualiser
-        </button>
-      </div>
+      } @else if (error()) {
+        <div class="error-state">
+          <p class="error-message">{{ error() }}</p>
+          <button class="btn-retry" (click)="refresh()">🔄 Réessayer</button>
+        </div>
+      } @else {
+        <div class="dashboard-header">
+          <div>
+            <h1>📊 Dashboard Prévisions (MS3)</h1>
+            <p class="subtitle">Vue d'ensemble de votre microservice</p>
+            <p class="last-update">Mis à jour à {{ lastUpdate().toLocaleTimeString() }}</p>
+          </div>
+          <button class="btn-refresh" (click)="refresh()" [disabled]="loading()">
+            🔄 {{ loading() ? 'Actualisation...' : 'Actualiser' }}
+          </button>
+        </div>
 
-      <div class="stats-grid">
-        @for (stat of stats(); track stat.title) {
-          <div class="stat-card" [style.border-left-color]="stat.color">
-            <div class="stat-icon" [style.background]="stat.color + '20'">
-              {{ stat.icon }}
+        <div class="stats-grid">
+          @for (stat of stats(); track stat.title) {
+            <div class="stat-card" [style.border-left-color]="stat.color">
+              <div class="stat-icon" [style.background]="stat.color + '20'">
+                {{ stat.icon }}
+              </div>
+              <div class="stat-content">
+                <h3>{{ stat.title }}</h3>
+                <div class="stat-value">{{ stat.value }}</div>
+                @if (stat.trend) {
+                  <div class="stat-trend">{{ stat.trend }}</div>
+                }
+              </div>
             </div>
-            <div class="stat-content">
-              <h3>{{ stat.title }}</h3>
-              <div class="stat-value">{{ stat.value }}</div>
-              @if (stat.trend) {
-                <div class="stat-trend">{{ stat.trend }}</div>
+          }
+        </div>
+
+        <div class="charts-grid">
+          <div class="chart-card">
+            <h3>📊 Activités par type</h3>
+            <div class="chart-placeholder">
+              @if (activitiesByType().length > 0) {
+                @for (item of activitiesByType(); track item.type) {
+                  <div class="city-row">
+                    <span class="city-name">{{ item.type }}</span>
+                    <div class="city-bar">
+                      <div class="bar-fill" [style.width.%]="(item.count / statistics()!.totaux.activites) * 100"></div>
+                    </div>
+                    <span class="city-count">{{ item.count }} activités</span>
+                  </div>
+                }
+              } @else {
+                <p class="empty-state">Aucune activité planifiée</p>
               }
             </div>
           </div>
-        }
-      </div>
 
-      <div class="charts-grid">
-        <div class="chart-card">
-          <h3>🌡️ Prévisions par ville</h3>
-          <div class="chart-placeholder">
-            <p>Statistiques des prévisions disponibles</p>
-            @for (city of citiesWithData(); track city.id) {
-              <div class="city-row">
-                <span class="city-name">{{ city.name }}</span>
-                <div class="city-bar">
-                  <div class="bar-fill" [style.width.%]="city.percentage"></div>
-                </div>
-                <span class="city-count">{{ city.count }} prévisions</span>
+          <div class="chart-card">
+            <h3>⚠️ Échecs de synchronisation récents</h3>
+            <div class="sync-list">
+              @if (recentSyncs().length > 0) {
+                @for (sync of recentSyncs(); track sync.id) {
+                  <div class="sync-item error">
+                    <div class="sync-icon">❌</div>
+                    <div class="sync-info">
+                      <div class="sync-city">{{ sync.villeNom || sync.villeId }}</div>
+                      <div class="sync-time">{{ formatDate(sync.dateDebut) }}</div>
+                      @if (sync.messageErreur) {
+                        <div class="sync-error">{{ sync.messageErreur }}</div>
+                      }
+                    </div>
+                    <div class="sync-status">Échec</div>
+                  </div>
+                }
+              } @else {
+                <p class="empty-state success">✅ Toutes les synchronisations ont réussi</p>
+              }
+            </div>
+          </div>
+        </div>
+
+        <div class="actions-grid">
+          <div class="action-card">
+            <h3>🔄 Actions rapides</h3>
+            <div class="action-buttons">
+              <button class="action-btn" (click)="syncAll()">
+                <span class="action-icon">🌍</span>
+                <span>Synchroniser toutes les villes</span>
+              </button>
+              <button class="action-btn" (click)="refresh()">
+                <span class="action-icon">🔄</span>
+                <span>Actualiser les données</span>
+              </button>
+              <button class="action-btn" (click)="exportData()">
+                <span class="action-icon">📥</span>
+                <span>Exporter les données</span>
+              </button>
+              <button class="action-btn" (click)="viewLogs()">
+                <span class="action-icon">📋</span>
+                <span>Voir les logs</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="action-card">
+            <h3>⚙️ Configuration</h3>
+            <div class="config-info">
+              <div class="config-item">
+                <span class="config-label">Service:</span>
+                <span class="config-value">forecast-service</span>
               </div>
-            }
-          </div>
-        </div>
-
-        <div class="chart-card">
-          <h3>⚡ Synchronisations récentes</h3>
-          <div class="sync-list">
-            @for (sync of recentSyncs(); track $index) {
-              <div class="sync-item" [class.success]="sync.success" [class.error]="!sync.success">
-                <div class="sync-icon">
-                  {{ sync.success ? '✅' : '❌' }}
-                </div>
-                <div class="sync-info">
-                  <div class="sync-city">{{ sync.city }}</div>
-                  <div class="sync-time">{{ sync.time }}</div>
-                </div>
-                <div class="sync-status">
-                  {{ sync.success ? 'Succès' : 'Échec' }}
-                </div>
+              <div class="config-item">
+                <span class="config-label">Port:</span>
+                <span class="config-value">8033</span>
               </div>
-            }
-          </div>
-        </div>
-      </div>
-
-      <div class="actions-grid">
-        <div class="action-card">
-          <h3>🔄 Actions rapides</h3>
-          <div class="action-buttons">
-            <button class="action-btn" (click)="syncAll()">
-              <span class="action-icon">🌍</span>
-              <span>Synchroniser toutes les villes</span>
-            </button>
-            <button class="action-btn" (click)="cleanupOld()">
-              <span class="action-icon">🧹</span>
-              <span>Nettoyer anciennes prévisions</span>
-            </button>
-            <button class="action-btn" (click)="exportData()">
-              <span class="action-icon">📥</span>
-              <span>Exporter les données</span>
-            </button>
-            <button class="action-btn" (click)="viewLogs()">
-              <span class="action-icon">📋</span>
-              <span>Voir les logs</span>
-            </button>
-          </div>
-        </div>
-
-        <div class="action-card">
-          <h3>⚙️ Configuration</h3>
-          <div class="config-info">
-            <div class="config-item">
-              <span class="config-label">Service:</span>
-              <span class="config-value">forecast-service</span>
-            </div>
-            <div class="config-item">
-              <span class="config-label">Port:</span>
-              <span class="config-value">8033</span>
-            </div>
-            <div class="config-item">
-              <span class="config-label">Base de données:</span>
-              <span class="config-value">MongoDB</span>
-            </div>
-            <div class="config-item">
-              <span class="config-label">Version API:</span>
-              <span class="config-value">v1.0.0</span>
+              <div class="config-item">
+                <span class="config-label">Base de données:</span>
+                <span class="config-value">MongoDB</span>
+              </div>
+              <div class="config-item">
+                <span class="config-label">Configs actives:</span>
+                <span class="config-value">{{ statistics()?.totaux.configurationsActives || 0 }}</span>
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      }
     </div>
   `,
   styles: `
@@ -134,6 +154,75 @@ interface StatCard {
       padding: 2rem;
       max-width: 1400px;
       margin: 0 auto;
+    }
+
+    .loading-state, .error-state {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 400px;
+      gap: 1rem;
+    }
+
+    .spinner {
+      width: 50px;
+      height: 50px;
+      border: 4px solid #f3f3f3;
+      border-top: 4px solid #667eea;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    .error-message {
+      color: #dc2626;
+      font-size: 1.1rem;
+      margin: 0;
+    }
+
+    .btn-retry {
+      padding: 0.75rem 1.5rem;
+      background: #ef4444;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 1rem;
+      font-weight: 500;
+      transition: all 0.3s;
+    }
+
+    .btn-retry:hover {
+      background: #dc2626;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 2rem;
+      color: #64748b;
+      font-style: italic;
+    }
+
+    .empty-state.success {
+      color: #10b981;
+      font-weight: 500;
+    }
+
+    .last-update {
+      color: #64748b;
+      font-size: 0.9rem;
+      margin: 0.5rem 0 0;
+    }
+
+    .sync-error {
+      font-size: 0.8rem;
+      color: #dc2626;
+      margin-top: 0.25rem;
     }
 
     .dashboard-header {
@@ -167,9 +256,14 @@ interface StatCard {
       transition: all 0.3s;
     }
 
-    .btn-refresh:hover {
+    .btn-refresh:hover:not(:disabled) {
       background: #5568d3;
       transform: translateY(-2px);
+    }
+
+    .btn-refresh:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
     }
 
     .stats-grid {
@@ -427,81 +521,139 @@ interface StatCard {
   `
 })
 export class ForecastDashboardAdmin {
-  private readonly api = inject(ForecastApi);
-  private readonly catalog = inject(CatalogStore);
+  private readonly adminApi = inject(AdminApiService);
 
-  protected readonly stats = computed<StatCard[]>(() => [
-    {
-      title: 'Prévisions totales',
-      value: '1,234',
-      icon: '📊',
-      color: '#667eea',
-      trend: '+12% ce mois'
-    },
-    {
-      title: 'Villes synchronisées',
-      value: this.catalog.publicCities().length,
-      icon: '🌍',
-      color: '#10b981'
-    },
-    {
-      title: 'Synchros aujourd\'hui',
-      value: '24',
-      icon: '🔄',
-      color: '#f59e0b',
-      trend: 'Toutes réussies'
-    },
-    {
-      title: 'Taux de succès',
-      value: '98.5%',
-      icon: '✅',
-      color: '#06b6d4',
-      trend: '+2.3% vs hier'
-    }
-  ]);
+  protected readonly statistics = signal<AdminStatistics | null>(null);
+  protected readonly loading = signal(true);
+  protected readonly error = signal<string | null>(null);
+  protected readonly lastUpdate = signal<Date>(new Date());
 
-  protected readonly citiesWithData = computed(() => {
-    const cities = this.catalog.publicCities();
-    const max = Math.max(...cities.map(() => Math.random() * 100 + 50));
-    
-    return cities.slice(0, 5).map(city => ({
-      id: city.id,
-      name: city.name,
-      count: Math.floor(Math.random() * 100 + 50),
-      percentage: Math.random() * 80 + 20
-    }));
+  protected readonly stats = computed<StatCard[]>(() => {
+    const stats = this.statistics();
+    if (!stats) return [];
+
+    const totaux = stats.totaux;
+    const trends = stats.comparaison?.tendances;
+
+    return [
+      {
+        title: 'Prévisions horaires',
+        value: totaux.previsionsHoraires.toLocaleString(),
+        icon: '📊',
+        color: '#667eea',
+        trend: trends?.previsionsHorairesEvolution 
+          ? `${trends.previsionsHorairesEvolution > 0 ? '+' : ''}${trends.previsionsHorairesEvolution.toFixed(1)}% vs période précédente`
+          : undefined
+      },
+      {
+        title: 'Prévisions quotidiennes',
+        value: totaux.previsionsQuotidiennes.toLocaleString(),
+        icon: '📅',
+        color: '#10b981',
+        trend: trends?.previsionsQuotidiennesEvolution
+          ? `${trends.previsionsQuotidiennesEvolution > 0 ? '+' : ''}${trends.previsionsQuotidiennesEvolution.toFixed(1)}% vs période précédente`
+          : undefined
+      },
+      {
+        title: 'Activités planifiées',
+        value: totaux.activites.toLocaleString(),
+        icon: '📋',
+        color: '#f59e0b',
+        trend: trends?.activitesEvolution
+          ? `${trends.activitesEvolution > 0 ? '+' : ''}${trends.activitesEvolution.toFixed(1)}% vs période précédente`
+          : undefined
+      },
+      {
+        title: 'Taux de succès synchro',
+        value: `${stats.synchronisation.tauxSucces.toFixed(1)}%`,
+        icon: '✅',
+        color: '#06b6d4',
+        trend: `${stats.synchronisation.syncsReussies}/${stats.synchronisation.totalSyncs} réussies`
+      }
+    ];
   });
 
-  protected readonly recentSyncs = signal([
-    { city: 'Tunis', time: 'Il y a 5 min', success: true },
-    { city: 'Sfax', time: 'Il y a 12 min', success: true },
-    { city: 'Sousse', time: 'Il y a 18 min', success: false },
-    { city: 'Monastir', time: 'Il y a 25 min', success: true },
-    { city: 'La Marsa', time: 'Il y a 32 min', success: true },
-  ]);
+  protected readonly activitiesByType = computed(() => {
+    const stats = this.statistics();
+    return stats?.activitesParType || [];
+  });
+
+  protected readonly recentSyncs = computed(() => {
+    const stats = this.statistics();
+    return stats?.synchronisation.echecsRecents || [];
+  });
+
+  protected readonly recentEvents = computed(() => {
+    const stats = this.statistics();
+    return stats?.evenementsRecents || [];
+  });
+
+  constructor() {
+    // Load initial data
+    this.refresh();
+
+    // Auto-refresh every 10 seconds
+    interval(10000)
+      .pipe(takeUntilDestroyed())
+      .subscribe(() => this.refresh());
+  }
 
   protected refresh(): void {
-    console.log('Refreshing dashboard...');
-    // TODO: Implement actual refresh logic
+    this.loading.set(true);
+    this.error.set(null);
+
+    this.adminApi.getStatistics('today').subscribe({
+      next: (data) => {
+        this.statistics.set(data);
+        this.lastUpdate.set(new Date());
+        this.loading.set(false);
+      },
+      error: (err) => {
+        console.error('[Dashboard] Erreur lors du chargement des statistiques:', err);
+        this.error.set('Impossible de charger les statistiques. Veuillez réessayer.');
+        this.loading.set(false);
+      }
+    });
   }
 
   protected syncAll(): void {
-    console.log('Syncing all cities...');
-    // TODO: Implement sync all
+    if (confirm('Voulez-vous synchroniser toutes les villes ?')) {
+      this.adminApi.syncAll().subscribe({
+        next: () => {
+          alert('Synchronisation lancée pour toutes les villes configurées');
+          setTimeout(() => this.refresh(), 2000);
+        },
+        error: (err) => {
+          console.error('[Dashboard] Erreur lors de la synchronisation:', err);
+          alert('Erreur lors du lancement de la synchronisation');
+        }
+      });
+    }
   }
 
   protected cleanupOld(): void {
-    console.log('Cleaning up old forecasts...');
-    // TODO: Implement cleanup
+    alert('Fonctionnalité de nettoyage non implémentée');
   }
 
   protected exportData(): void {
-    console.log('Exporting data...');
-    // TODO: Implement export
+    alert('Fonctionnalité d\'export non implémentée');
   }
 
   protected viewLogs(): void {
-    console.log('Viewing logs...');
-    // TODO: Implement logs viewer
+    alert('Visualisation des logs non implémentée');
+  }
+
+  protected formatDate(dateStr: string): string {
+    const date = new Date(dateStr);
+    const now = new Date();
+    const diffMs = now.getTime() - date.getTime();
+    const diffMins = Math.floor(diffMs / 60000);
+
+    if (diffMins < 1) return 'À l\'instant';
+    if (diffMins < 60) return `Il y a ${diffMins} min`;
+    const diffHours = Math.floor(diffMins / 60);
+    if (diffHours < 24) return `Il y a ${diffHours}h`;
+    const diffDays = Math.floor(diffHours / 24);
+    return `Il y a ${diffDays}j`;
   }
 }

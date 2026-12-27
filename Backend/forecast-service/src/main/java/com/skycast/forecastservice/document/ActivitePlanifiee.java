@@ -1,5 +1,6 @@
 package com.skycast.forecastservice.document;
 
+import com.skycast.forecastservice.enums.StatutModeration;
 import com.skycast.forecastservice.enums.TypeActivite;
 import com.skycast.forecastservice.enums.VerdictActivite;
 import lombok.AllArgsConstructor;
@@ -44,6 +45,12 @@ public class ActivitePlanifiee {
     @Indexed
     private LocalDate dateActivite;
 
+    /** Heure de début de l'activité (0-23) */
+    private Integer heureDebut;
+
+    /** Durée en heures (1-24) */
+    private Integer dureeHeures;
+
     /** Verdict calculé par MS3 */
     private VerdictActivite verdict;
 
@@ -52,6 +59,25 @@ public class ActivitePlanifiee {
 
     /** Commentaire facultatif (280 car. max) */
     private String commentaire;
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // CHAMPS DE MODÉRATION ADMINISTRATIVE
+    // ══════════════════════════════════════════════════════════════════════════
+
+    /** Statut de modération (NORMAL par défaut) */
+    @Builder.Default
+    private StatutModeration statutModeration = StatutModeration.NORMAL;
+
+    /** Note administrative laissée par un modérateur */
+    private String noteAdministrative;
+
+    /** ID de l'administrateur qui a laissé la note */
+    private String adminModerateur;
+
+    /** Date de la dernière action de modération */
+    private LocalDateTime dateModerationAdmin;
+
+    // ══════════════════════════════════════════════════════════════════════════
 
     /** Géré automatiquement par le serveur */
     private LocalDateTime creeLe;

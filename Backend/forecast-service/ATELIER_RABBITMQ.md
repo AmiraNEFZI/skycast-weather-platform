@@ -39,23 +39,24 @@ spring.rabbitmq.password=guest
 ```
 
 ### C. Queue RabbitMQ
-✅ Queue `forecastQueue` déclarée dans `RabbitMQConfig.java` :
+✅ Queue `ms3.atelier-notification.queue` déclarée dans `RabbitMQConfig.java` :
 ```java
-public static final String FORECAST_QUEUE = "forecastQueue";
+@Value("${app.rabbitmq.queue.atelier-notification}")
+private String atelierNotificationQueue;
 
 @Bean
-public Queue forecastQueue() {
-    return new Queue(FORECAST_QUEUE, true);  // durable
+public Queue atelierNotificationQueue() {
+    return QueueBuilder.durable(atelierNotificationQueue).build();
 }
 ```
 
 ### D. Consumer (ForecastConsumer)
 ✅ Écoute la queue et affiche les notifications :
 ```java
-@RabbitListener(queues = RabbitMQConfig.FORECAST_QUEUE)
+@RabbitListener(queues = "${app.rabbitmq.queue.atelier-notification}")
 public void recevoirNotification(String message) {
     System.out.println("===========================");
-    System.out.println(" NOUVELLE NOTIFICATION ");
+    System.out.println(" NOUVELLE NOTIFICATION MS3 ");
     System.out.println("===========================");
     System.out.println(message);
     System.out.println("===========================");
@@ -66,7 +67,7 @@ public void recevoirNotification(String message) {
 ✅ Publie les messages dans la queue :
 ```java
 public void envoyerNotification(String message) {
-    rabbitTemplate.convertAndSend(RabbitMQConfig.FORECAST_QUEUE, message);
+    rabbitTemplate.convertAndSend(atelierNotificationQueue, message);
     System.out.println("Notification envoyée à RabbitMQ : " + message);
 }
 ```
@@ -125,7 +126,7 @@ Ouvrir http://localhost:15672
 - Password: `guest`
 
 Dans **Queues and Streams**, vérifier :
-- Queue `forecastQueue` existe
+- Queue `ms3.atelier-notification.queue` existe
 - 1 consumer connecté (instance 8084)
 
 ### Étape 3 : Créer une Prévision avec Postman
@@ -165,7 +166,7 @@ Nouvelle prévision quotidienne disponible : ville-tunis le 2026-12-15 (15.0°C 
 ```
 
 #### Interface RabbitMQ :
-- Dans **Queues and Streams > forecastQueue** :
+- Dans **Queues and Streams > ms3.atelier-notification.queue** :
   - Messages Ready : 0 (après consommation)
   - Message rate : activité visible lors de la publication
 
@@ -174,7 +175,7 @@ Nouvelle prévision quotidienne disponible : ville-tunis le 2026-12-15 (15.0°C 
 #### Test 1 : Arrêter le Consumer
 1. Arrêter l'instance consommatrice (port 8084)
 2. Créer une nouvelle prévision avec Postman
-3. Dans RabbitMQ interface > **forecastQueue** :
+3. Dans RabbitMQ interface > **ms3.atelier-notification.queue** :
    - Vérifier **Ready : 1** (message en attente)
 4. Redémarrer l'instance consommatrice (port 8084)
 5. Observer :
@@ -206,7 +207,7 @@ Nouvelle prévision quotidienne disponible : ville-tunis le 2026-12-15 (15.0°C 
 
 ## Notes Importantes
 
-1. **Queue Durable** : La queue `forecastQueue` est durable, elle survit au redémarrage de RabbitMQ
+1. **Queue Durable** : La queue `ms3.atelier-notification.queue` est durable, elle survit au redémarrage de RabbitMQ
 2. **Messages Non Persistants** : Les messages texte simples ne sont pas persistants par défaut
 3. **Communication Asynchrone** : La publication RabbitMQ n'est pas atomique avec la transaction MongoDB
 4. **Load Balancing** : Le gateway utilise Round Robin par défaut pour router vers les instances

@@ -1,6 +1,5 @@
 package com.skycast.forecastservice.service;
 
-import com.skycast.forecastservice.client.MS1LocationClient;
 import com.skycast.forecastservice.document.ActivitePlanifiee;
 import com.skycast.forecastservice.document.PrevisionQuotidienne;
 import com.skycast.forecastservice.dto.request.ActivitePlanifieeRequest;
@@ -8,13 +7,10 @@ import com.skycast.forecastservice.dto.response.ActivitePlanifieeResponse;
 import com.skycast.forecastservice.enums.VerdictActivite;
 import com.skycast.forecastservice.exception.ActivityLimitException;
 import com.skycast.forecastservice.exception.ResourceNotFoundException;
-import com.skycast.forecastservice.exception.ServiceUnavailableException;
 import com.skycast.forecastservice.repository.ActivitePlanifieeRepository;
 import com.skycast.forecastservice.repository.PrevisionQuotidienneRepository;
-import feign.FeignException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -33,17 +29,14 @@ public class ActivitePlanifieeService {
 
     private final ActivitePlanifieeRepository repository;
     private final PrevisionQuotidienneRepository previsionRepository;
-    private final MS1LocationClient ms1Client;
+    private final VilleService villeService;
     private final VerdictService verdictService;
-
-    @Value("${ms1.verification.enabled:false}")
-    private boolean ms1VerificationEnabled;
 
     // ── CRUD utilisateur ──────────────────────────────────────────────────────
 
     public ActivitePlanifieeResponse creer(ActivitePlanifieeRequest request, String auteurId) {
         // 1. Vérifier la ville dans MS1
-        verifierVille(request.getVilleId());
+        villeService.verifier(request.getVilleId());
 
         // 2. Valider la date : aujourd'hui → aujourd'hui + 6
         validerDate(request.getDateActivite());
@@ -100,6 +93,11 @@ public class ActivitePlanifieeService {
         // Une activité passée n'est plus modifiable
         if (activite.getDateActivite().isBefore(LocalDate.now())) {
             throw new IllegalArgumentException("Impossible de modifier une activité dont la date est passée.");
+        }
+
+        // Vérifier la ville si elle change
+        if (!activite.getVilleId().equals(request.getVilleId())) {
+            villeService.verifier(request.getVilleId());
         }
 
         // Valider la nouvelle date si elle change
@@ -179,26 +177,19 @@ public class ActivitePlanifieeService {
         }
     }
 
-    private void verifierVille(String villeId) {
-        if (!ms1VerificationEnabled) {
-            log.warn("[MS3] MS1 verification disabled – skipping city check for villeId={}", villeId);
-            return;
-        }
-        try {
-            ms1Client.getVilleById(Long.parseLong(villeId));
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("villeId invalide (doit être numérique): " + villeId);
-        } catch (FeignException.NotFound e) {
-            throw new ResourceNotFoundException("Ville introuvable dans MS1 : " + villeId);
-        } catch (Exception e) {
-            log.warn("[MS3] MS1 unavailable, skipping city verification for villeId={}: {}", villeId, e.getMessage());
-        }
-    }
-
     private ActivitePlanifieeResponse toResponse(ActivitePlanifiee doc) {
+        // Récupérer le nom de la ville depuis MS1
+        String villeNom = "";
+        try {
+            villeNom = villeService.getVille(doc.getVilleId()).getName();
+        } catch (Exception e) {
+            log.warn("Impossible de récupérer le nom de la ville villeId={}: {}", doc.getVilleId(), e.getMessage());
+        }
+
         return ActivitePlanifieeResponse.builder()
                 .id(doc.getId())
                 .villeId(doc.getVilleId())
+                .villeNom(villeNom) // Ajout du nom de ville
                 .titre(doc.getTitre())
                 .typeActivite(doc.getTypeActivite())
                 .dateActivite(doc.getDateActivite())
