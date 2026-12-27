@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
@@ -7,6 +7,8 @@ import { IrrigationAdminPage } from './irrigation-admin-page';
 import { IrrigationApi } from './data/irrigation-api';
 import { AdminParcelle } from './data/irrigation-models';
 import { CITY_CATALOG } from '../locations/data/city-catalog';
+import { LocationApi } from '../locations/data/location-api';
+import type { CityDto } from '../locations/data/location-models';
 import { DEMO_CONFIG, LOCAL_DEMO_CONFIG } from '../../core/config/demo-config';
 import { MockSessionProvider, SESSION } from '../../core/session/session-provider';
 
@@ -66,6 +68,7 @@ describe('IrrigationAdminPage', () => {
       getCultures: () => of([]),
       getRestrictions: () => of([]),
       getStats: () => of({ parcellesActives: 2, villesConcernees: 1, parcellesSousSeuil: 0 }),
+      createRestriction: vi.fn(() => of({})),
     };
 
     TestBed.configureTestingModule({
@@ -135,6 +138,56 @@ describe('IrrigationAdminPage', () => {
       const rows = await firstValueFrom(config.load());
       const row = rows.find(r => r.id === '2');
       expect(row?.cells['dernierBilanInfo']).toBe('Aucun bilan');
+    });
+  });
+
+  it('charge toutes les pages de MS1 et transmet le nom de la ville à la sauvegarde', async () => {
+    const city = (id: number, name: string): CityDto => ({
+      id,
+      villeId: name.toLowerCase(),
+      name,
+      latitude: 0,
+      longitude: 0,
+      countryId: 1,
+      countryCode: 'TN',
+      country: 'Tunisie',
+      timezoneId: 1,
+      timezone: 'Africa/Tunis',
+      openMeteoId: null,
+    });
+    const listCities = vi.spyOn(component['locationApi'], 'listCities')
+      .mockImplementation((_name, page = 0, size = 100) => of({
+        content: page === 0 ? [city(12, 'Sfax')] : [city(13, 'Gabès')],
+        page,
+        size,
+        totalElements: 2,
+        totalPages: 2,
+      }));
+    Object.defineProperty(component, 'locationsBackend', { value: 'api' });
+    component['cities'].retry();
+    await fixture.whenStable();
+
+    expect(listCities).toHaveBeenNthCalledWith(1, undefined, 0, 100);
+    expect(listCities).toHaveBeenNthCalledWith(2, undefined, 1, 100);
+    expect(component['cityChoices']()).toEqual([
+      { value: '12', label: 'Sfax' },
+      { value: '13', label: 'Gabès' },
+    ]);
+
+    const config = component['restrictionsConfig']();
+    await firstValueFrom(config.save!({
+      villeId: '13',
+      dateDebut: '2026-01-01',
+      dateFin: '2026-01-02',
+      motif: 'Test',
+    }));
+
+    expect(mockApi.createRestriction).toHaveBeenCalledWith({
+      villeId: '13',
+      villeNom: 'Gabès',
+      dateDebut: '2026-01-01',
+      dateFin: '2026-01-02',
+      motif: 'Test',
     });
   });
 });

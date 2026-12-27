@@ -173,6 +173,7 @@ export interface IrrigationRequest {
 
 export interface RestrictionRequest {
   villeId: string;
+  villeNom?: string;
   dateDebut: string; // 'YYYY-MM-DD'
   dateFin: string;
   motif: string;

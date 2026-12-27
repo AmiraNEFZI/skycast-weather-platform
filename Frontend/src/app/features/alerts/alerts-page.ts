@@ -178,7 +178,7 @@ export class AlertsPanel {
     const operation = current
       ? this.subscriptionsApi.retirer(current.id)
       : this.subscriptionsApi.ajouter(ruleId, canal);
-    this.subscriptionWrite.run(operation, () => {
+    this.subscriptionWrite.run<unknown>(operation, () => {
       this.subscriptionRevision.update((value) => value + 1);
     });
   }
