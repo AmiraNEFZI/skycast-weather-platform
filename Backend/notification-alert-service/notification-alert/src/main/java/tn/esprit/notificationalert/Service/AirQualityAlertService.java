@@ -27,6 +27,7 @@ public class AirQualityAlertService {
     private final RegleAlerteRepository regleRepository;
     private final NotificationRepository notificationRepository;
     private final AbonnementAlerteService abonnements;
+    private final EmailAlerteService emailAlerteService;
     private final TransactionTemplate transactionCreation;
     private final Duration intervalleRappel;
 
@@ -34,6 +35,7 @@ public class AirQualityAlertService {
             RegleAlerteRepository regleRepository,
             NotificationRepository notificationRepository,
             AbonnementAlerteService abonnements,
+            EmailAlerteService emailAlerteService,
             PlatformTransactionManager transactionManager,
             @Value("${app.alertes.rappels.intervalle-secondes:86400}")
             long intervalleSecondes) {
@@ -47,6 +49,7 @@ public class AirQualityAlertService {
         this.regleRepository = regleRepository;
         this.notificationRepository = notificationRepository;
         this.abonnements = abonnements;
+        this.emailAlerteService = emailAlerteService;
 
         this.transactionCreation =
                 new TransactionTemplate(transactionManager);
@@ -158,7 +161,13 @@ public class AirQualityAlertService {
                             ? TypeNotification.ALERTE_AQI
                             : TypeNotification.ALERTE_UV;
 
-            if (!abonnements.estActif(regleId, CanalNotification.APPLICATION)) {
+            boolean applicationActive = abonnements.estActif(
+                    regleId,
+                    CanalNotification.APPLICATION);
+            boolean courrielActif = abonnements.courrielActif(regleId)
+                    .isPresent();
+
+            if (!applicationActive && !courrielActif) {
                 regle.enregistrerNotification(observation);
                 return false;
             }
@@ -166,7 +175,7 @@ public class AirQualityAlertService {
             String reference =
                     "aq:" + regle.getId() + ":" + event.eventId();
 
-            if (notificationRepository
+            if (applicationActive && notificationRepository
                     .findByUtilisateurIdAndTypeAndReferenceId(
                             regle.getCreateurId(),
                             type,
@@ -177,20 +186,34 @@ public class AirQualityAlertService {
                 return false;
             }
 
-            notificationRepository.saveAndFlush(
-                    new Notification(
-                            regle.getCreateurId(),
-                            type,
-                            construireMessage(
-                                    regle,
-                                    valeur,
-                                    event,
-                                    rappel),
-                            reference));
+            String contenu = construireMessage(
+                    regle,
+                    valeur,
+                    event,
+                    rappel);
+
+            if (applicationActive) {
+                notificationRepository.saveAndFlush(
+                        new Notification(
+                                regle.getCreateurId(),
+                                type,
+                                contenu,
+                                reference));
+            }
+
+            if (courrielActif) {
+                String sujet = regle.getMesure() == TypeMesure.AQI
+                        ? "SkyCast — Alerte qualité de l’air"
+                        : "SkyCast — Alerte d’indice UV";
+                emailAlerteService.envoyerPourRegle(
+                        regleId,
+                        sujet,
+                        contenu);
+            }
 
             regle.enregistrerNotification(observation);
 
-            return true;
+            return applicationActive || courrielActif;
         });
 
         return Boolean.TRUE.equals(creee);
@@ -231,26 +254,14 @@ public class AirQualityAlertService {
             AirQualityUpdatedEvent event,
             boolean rappel) {
 
-        String mesure = regle.getMesure() == TypeMesure.AQI
-                ? "Indice US AQI"
-                : "Indice UV";
-
-        String operateur = switch (regle.getOperateur()) {
-            case SUPERIEUR -> ">";
-            case SUPERIEUR_OU_EGAL -> ">=";
-            case INFERIEUR -> "<";
-            case INFERIEUR_OU_EGAL -> "<=";
-        };
+        boolean aqi = regle.getMesure() == TypeMesure.AQI;
+        String mesure = aqi ? "AQI" : "indice UV";
+        String contexte = aqi ? "qualité de l’air" : "UV";
 
         String message = (rappel ? "Rappel : " : "")
-                + mesure
-                + " : " + valeur.toPlainString()
-                + " pour la ville " + event.localisationId()
-                + ". Votre condition "
-                + operateur + " "
-                + regle.getSeuil().toPlainString()
-                + " est satisfaite. Observation : "
-                + event.observeLe()
+                + "Alerte " + contexte
+                + " — ville " + event.localisationId()
+                + " : " + mesure + " " + valeur.stripTrailingZeros().toPlainString()
                 + ".";
 
         if (message.length() > 1000) {

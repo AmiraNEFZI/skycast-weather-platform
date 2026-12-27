@@ -7,6 +7,7 @@ import java.util.List;
 public record ForecastSnapshot(
         String identifiant,
         Long localisationId,
+        String cityName,
         Instant actualiseLe,
         ZoneId fuseau,
         List<PrevisionHoraire> previsions) {

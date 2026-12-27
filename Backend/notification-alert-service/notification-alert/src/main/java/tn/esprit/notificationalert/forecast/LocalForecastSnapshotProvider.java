@@ -82,19 +82,21 @@ public class LocalForecastSnapshotProvider implements ForecastSnapshotProvider {
                     "Cette fixture ne couvre que la ville 1.");
         }
 
-        LocalDateTime debut = event.synchroniseLe()
+        LocalDateTime synchroniseLeLocal = event.synchroniseLe()
+                .atZone(fuseau)
+                .toLocalDateTime();
+
+        LocalDateTime debut = synchroniseLeLocal
                 .truncatedTo(ChronoUnit.HOURS);
 
-        if (event.synchroniseLe().isAfter(debut)) {
+        if (synchroniseLeLocal.isAfter(debut)) {
             debut = debut.plusHours(1);
         }
 
         Duration decalage =
                 Duration.between(premiereHeure, debut);
 
-        Instant actualiseLe = event.synchroniseLe()
-                .atZone(fuseau)
-                .toInstant();
+        Instant actualiseLe = event.synchroniseLe();
 
         List<PrevisionHoraire> heures =
                 event.nombrePrevisionsHoraires() == 0
@@ -109,7 +111,7 @@ public class LocalForecastSnapshotProvider implements ForecastSnapshotProvider {
                                 p.condition(),
                                 p.source(),
                                 p.modifiePar(),
-                                event.synchroniseLe()))
+                                synchroniseLeLocal))
                         .toList();
 
         String identifiant =
@@ -118,6 +120,7 @@ public class LocalForecastSnapshotProvider implements ForecastSnapshotProvider {
         return new ForecastSnapshot(
                 identifiant,
                 villeId,
+                event.cityName(),
                 actualiseLe,
                 fuseau,
                 heures);

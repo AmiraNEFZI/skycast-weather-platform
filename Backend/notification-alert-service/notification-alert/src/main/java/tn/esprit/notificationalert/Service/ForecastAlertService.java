@@ -31,6 +31,7 @@ public class ForecastAlertService {
     private final NotificationRepository notifications;
     private final ForecastRuleEvaluator evaluator;
     private final AbonnementAlerteService abonnements;
+    private final EmailAlerteService emailAlerteService;
     private final TransactionTemplate transaction;
     private final Duration intervalleRappel;
 
@@ -39,6 +40,7 @@ public class ForecastAlertService {
             NotificationRepository notifications,
             ForecastRuleEvaluator evaluator,
             AbonnementAlerteService abonnements,
+            EmailAlerteService emailAlerteService,
             PlatformTransactionManager transactionManager,
             @Value("${app.alertes.rappels.intervalle-secondes:86400}")
             long intervalleSecondes) {
@@ -52,6 +54,7 @@ public class ForecastAlertService {
         this.notifications = notifications;
         this.evaluator = evaluator;
         this.abonnements = abonnements;
+        this.emailAlerteService = emailAlerteService;
         this.intervalleRappel =
                 Duration.ofSeconds(intervalleSecondes);
 
@@ -177,7 +180,11 @@ public class ForecastAlertService {
                         ? TypeNotification.ALERTE_TEMPERATURE
                         : TypeNotification.ALERTE_PROBABILITE_PLUIE;
 
-        if (!abonnements.estActif(id, CanalNotification.APPLICATION)) {
+        boolean applicationActive =
+                abonnements.estActif(id, CanalNotification.APPLICATION);
+        boolean courrielActif = abonnements.courrielActif(id).isPresent();
+
+        if (!applicationActive && !courrielActif) {
             regle.enregistrerNotification(actualisation);
             return false;
         }
@@ -185,7 +192,7 @@ public class ForecastAlertService {
         String reference =
                 "forecast:" + id + ":" + snapshot.identifiant();
 
-        if (notifications
+        if (applicationActive && notifications
                 .findByUtilisateurIdAndTypeAndReferenceId(
                         regle.getCreateurId(),
                         type,
@@ -196,58 +203,46 @@ public class ForecastAlertService {
             return false;
         }
 
-        notifications.saveAndFlush(
-                new Notification(
-                        regle.getCreateurId(),
-                        type,
-                        message(
-                                regle,
-                                evaluation,
-                                snapshot,
-                                rappel),
-                        reference));
+        String contenu = message(
+                regle,
+                evaluation,
+                rappel);
+
+        if (applicationActive) {
+            notifications.saveAndFlush(
+                    new Notification(
+                            regle.getCreateurId(),
+                            type,
+                            contenu,
+                            reference));
+        }
+
+        if (courrielActif) {
+            String sujet = regle.getMesure() == TypeMesure.TEMPERATURE
+                    ? "SkyCast — Alerte de température"
+                    : "SkyCast — Alerte de pluie";
+            emailAlerteService.envoyerPourRegle(id, sujet, contenu);
+        }
 
         regle.enregistrerNotification(actualisation);
 
-        return true;
+        return applicationActive || courrielActif;
     }
 
     private String message(
             RegleAlerte regle,
             EvaluationPrevision evaluation,
-            ForecastSnapshot snapshot,
             boolean rappel) {
 
-        String mesure =
-                regle.getMesure() == TypeMesure.TEMPERATURE
-                        ? "Température prévue"
-                        : "Probabilité de pluie prévue";
+        boolean temperature = regle.getMesure() == TypeMesure.TEMPERATURE;
+        String unite = temperature ? "°C" : "%";
+        String valeur = evaluation.valeur().stripTrailingZeros().toPlainString();
 
-        String unite =
-                regle.getMesure() == TypeMesure.TEMPERATURE
-                        ? "°C"
-                        : "%";
-
-        String operateur = switch (regle.getOperateur()) {
-            case SUPERIEUR -> ">";
-            case SUPERIEUR_OU_EGAL -> ">=";
-            case INFERIEUR -> "<";
-            case INFERIEUR_OU_EGAL -> "<=";
-        };
-
-        String texte =
-                (rappel ? "Rappel : " : "")
-                        + mesure + " : "
-                        + evaluation.valeur().toPlainString()
-                        + " " + unite
-                        + " pour la ville " + regle.getLocalisationId()
-                        + ", le " + evaluation.heureCorrespondante()
-                        + " (" + snapshot.fuseau().getId() + "). "
-                        + "Votre condition "
-                        + operateur + " "
-                        + regle.getSeuil().toPlainString()
-                        + " " + unite
-                        + " est satisfaite.";
+        String texte = (rappel ? "Rappel : " : "")
+                + "Alerte " + (temperature ? "température" : "pluie")
+                + " — ville " + regle.getLocalisationId()
+                + " : " + valeur + " " + unite
+                + (temperature ? " prévus." : " de probabilité prévue.");
 
         if (texte.length() > 1000) {
             throw new IllegalArgumentException(

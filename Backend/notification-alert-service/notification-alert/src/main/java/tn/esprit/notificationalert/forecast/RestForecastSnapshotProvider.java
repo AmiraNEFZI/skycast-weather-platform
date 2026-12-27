@@ -49,9 +49,7 @@ public class RestForecastSnapshotProvider implements ForecastSnapshotProvider {
 
         long villeId = Long.parseLong(event.villeId());
 
-        Instant actualiseLe = event.synchroniseLe()
-                .atZone(fuseau)
-                .toInstant();
+        Instant actualiseLe = event.synchroniseLe();
 
         String identifiant =
                 "previsions:" + villeId + ":" + actualiseLe;
@@ -60,6 +58,7 @@ public class RestForecastSnapshotProvider implements ForecastSnapshotProvider {
             return new ForecastSnapshot(
                     identifiant,
                     villeId,
+                    event.cityName(),
                     actualiseLe,
                     fuseau,
                     List.of());
@@ -136,6 +135,8 @@ public class RestForecastSnapshotProvider implements ForecastSnapshotProvider {
 
             if (heure.modifieLe() != null
                     && heure.modifieLe()
+                    .atZone(fuseau)
+                    .toInstant()
                     .isAfter(event.synchroniseLe())) {
 
                 throw new ForecastAccessException(
@@ -147,6 +148,7 @@ public class RestForecastSnapshotProvider implements ForecastSnapshotProvider {
         return new ForecastSnapshot(
                 identifiant,
                 villeId,
+                event.cityName(),
                 actualiseLe,
                 fuseau,
                 heures);

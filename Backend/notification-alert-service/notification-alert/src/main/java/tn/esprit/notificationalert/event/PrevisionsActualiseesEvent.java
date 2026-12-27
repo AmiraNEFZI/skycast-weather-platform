@@ -2,12 +2,15 @@ package tn.esprit.notificationalert.event;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record PrevisionsActualiseesEvent(
+        Long cityId,
         String villeId,
-        LocalDateTime synchroniseLe,
+        String cityName,
+        Instant synchroniseLe,
         Integer nombrePrevisionsHoraires,
-        Integer nombrePrevisionsQuotidiennes) {
+        Integer nombrePrevisionsQuotidiennes,
+        Instant occurredAt) {
 }
