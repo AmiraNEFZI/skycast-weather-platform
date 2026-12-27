@@ -8,6 +8,8 @@ import { DemoConflict } from '../../../core/session/user-mock';
 import { SessionAccessError } from '../../../core/session/private-access';
 import { CatalogStore } from '../../locations/data/city-catalog';
 import { CityId } from '../../locations/location';
+import { AUTH_MODE } from '../../../core/config/api-config';
+import { AirQualityApi } from './air-quality-api';
 
 export type AirPeriod = '24h' | '7d';
 export type AirMetric = 'aqi' | 'pm25' | 'pm10' | 'uv';
@@ -24,12 +26,12 @@ export interface AirReading {
   values: Record<AirMetric, number | null>;
 }
 
-interface AirAverage {
+export interface AirAverage {
   value: number | null;
   count: number;
 }
 
-interface AirPort {
+export interface AirPort {
   current(id: CityId): Observable<AirReading | null>;
   history(id: CityId, period: AirPeriod): Observable<readonly AirReading[]>;
   average(id: CityId): Observable<AirAverage>;
@@ -145,24 +147,51 @@ export class AirData {
 export const AIR_QUALITY = new InjectionToken<AirPort>('Mesures air et UV', {
   providedIn: 'root',
   factory: () => {
+    if (AUTH_MODE === 'keycloak') {
+      return inject(AirQualityApi);
+    }
+
     const delay = inject(DEMO_CONFIG).responseDelayMs;
     const demo = inject(DemoAirFailure);
     const data = inject(AirData);
+
     return {
       current: (id) => {
         const fail = demo.consume(id);
-        return timer(delay * 0.75).pipe(map(() => {
-          if (fail) throw new Error('Lecture MS6 indisponible');
-          return data.rows(id).reverse().find((row) => Object.values(row.values).some((value) => value !== null)) ?? null;
-        }));
+
+        return timer(delay * 0.75).pipe(
+          map(() => {
+            if (fail) throw new Error('Lecture MS6 indisponible');
+
+            return data.rows(id)
+              .reverse()
+              .find((row) =>
+                Object.values(row.values).some((value) => value !== null),
+              ) ?? null;
+          }),
+        );
       },
-      history: (id, period) => timer(period === '7d' ? delay : delay / 2).pipe(
-        map(() => data.rows(id, period === '7d' ? 168 : 24)),
-      ),
-      average: (id) => timer(delay / 2).pipe(map(() => {
-        const values = data.rows(id, 24).map((entry) => entry.values.aqi).filter((aqi) => aqi !== null);
-        return { value: values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null, count: values.length };
-      })),
+
+      history: (id, period) =>
+        timer(period === '7d' ? delay : delay / 2).pipe(
+          map(() => data.rows(id, period === '7d' ? 168 : 24)),
+        ),
+
+      average: (id) =>
+        timer(delay / 2).pipe(
+          map(() => {
+            const values = data.rows(id, 24)
+              .map((entry) => entry.values.aqi)
+              .filter((aqi): aqi is number => aqi !== null);
+
+            return {
+              value: values.length
+                ? values.reduce((sum, value) => sum + value, 0) / values.length
+                : null,
+              count: values.length,
+            };
+          }),
+        ),
     };
   },
 });

@@ -11,6 +11,7 @@ import { ActiveCityStore } from '../locations/data/active-city-store';
 import { City } from '../locations/location';
 import { AIR_QUALITY, airMetrics, AirPeriod } from './data/air-quality';
 import { airLevel } from './air-level';
+import { effect, untracked } from '@angular/core';
 
 @Component({
   selector: 'app-air-details',
@@ -113,8 +114,21 @@ export class AirDetails {
   protected readonly current = remoteContent(this.city, (city) => this.port.current(city.id));
   protected readonly average = remoteContent(this.city, (city) => this.port.average(city.id));
   protected readonly history = remoteContent(this.historyQuery, ({ id, period }) =>
-    this.port.history(id, period).pipe(map((rows) => rows.length ? rows : null)),
-  );
+  this.port.history(id, period).pipe(
+    map((rows) => rows.length ? rows : null),
+  ),
+);
+
+private readonly refreshAfterCurrent = effect(() => {
+  const currentState = this.current.state();
+
+  if (currentState.status === 'success') {
+    untracked(() => {
+      this.history.retry();
+      this.average.retry();
+    });
+  }
+});
   protected readonly charts = computed(() => {
     const rows = (this.history.state().value ?? []).map((row) => ({
       label: dateLabel(row.timestamp, this.city().timezone, 'short'), values: row.values,
