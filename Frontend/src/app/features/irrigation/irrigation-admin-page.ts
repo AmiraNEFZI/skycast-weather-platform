@@ -1,10 +1,12 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { map } from 'rxjs';
+import { EMPTY, expand, map, toArray } from 'rxjs';
 import { IrrigationApi } from './data/irrigation-api';
 import { AdminTable, AdminTableConfig, Cell, columns, removeAction } from '../admin/admin-table';
 import { remoteContent } from '../../shared/data/remote-content';
 import { ContentState } from '../../shared/ui/content-state';
 import { CITY_CATALOG } from '../locations/data/city-catalog';
+import { LocationApi } from '../locations/data/location-api';
+import { LOCATIONS_BACKEND } from '../locations/data/location-config';
 
 @Component({
   imports: [AdminTable, ContentState],
@@ -57,21 +59,42 @@ import { CITY_CATALOG } from '../locations/data/city-catalog';
 export class IrrigationAdminPage {
   private readonly api = inject(IrrigationApi);
   private readonly cityCatalog = inject(CITY_CATALOG);
+  private readonly locationApi = inject(LocationApi);
+  private readonly locationsBackend = inject(LOCATIONS_BACKEND);
   protected readonly calculating = signal(false);
   protected readonly calculResult = signal<string | null>(null);
 
   // Catalogue des villes pour les listes déroulantes
-  protected readonly cities = remoteContent(signal(null), () => this.cityCatalog.search(''));
+  protected readonly cities = remoteContent(signal(null), () =>
+    this.locationsBackend === 'api'
+      ? this.loadApiCities()
+      : this.cityCatalog.search('').pipe(
+        map((cities) => cities.map((city) => ({ id: String(city.id), name: city.name }))),
+      ));
   protected readonly cityChoices = computed(() => 
-    this.cities.state().value?.map(city => ({ value: city.id, label: city.name })) ?? []
+    this.cities.state().value?.map(city => ({ value: String(city.id), label: city.name })) ?? []
   );
 
   // Map pour afficher les noms de ville
   protected readonly cityMap = computed(() => {
     const map = new Map<string, string>();
-    this.cities.state().value?.forEach(city => map.set(city.id, city.name));
+    this.cities.state().value?.forEach(city => map.set(String(city.id), city.name));
     return map;
   });
+
+  private loadApiCities() {
+    const size = 100;
+    return this.locationApi.listCities(undefined, 0, size).pipe(
+      expand((page) => page.page + 1 < page.totalPages
+        ? this.locationApi.listCities(undefined, page.page + 1, size)
+        : EMPTY),
+      toArray(),
+      map((pages) => pages.flatMap((page) => page.content.map((city) => ({
+        id: String(city.id),
+        name: city.name,
+      })))),
+    );
+  }
 
   // Statistiques
   protected readonly statsContent = remoteContent(signal(null), () => this.api.getStats());
@@ -157,6 +180,7 @@ export class IrrigationAdminPage {
     save: (values, row) => {
       const restriction = {
         villeId: values['villeId'],
+        villeNom: this.cityMap().get(values['villeId']),
         dateDebut: values['dateDebut'],
         dateFin: values['dateFin'],
         motif: values['motif'],

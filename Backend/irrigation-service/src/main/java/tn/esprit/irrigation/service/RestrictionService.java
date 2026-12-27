@@ -69,6 +69,11 @@ public class RestrictionService {
                     "La date de fin doit être postérieure ou égale à la date de début");
         }
 
+        if (req.dateDebut().isBefore(LocalDate.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La date de début ne peut pas être dans le passé");
+        }
+
         // Résoudre la ville via MS1 (ou utiliser nom fourni si MS1 désactivé)
         VilleInfo villeInfo = villeService.resoudre(req.villeId(), req.villeNom());
 
@@ -126,6 +131,12 @@ public class RestrictionService {
         if (req.dateFin().isBefore(req.dateDebut())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, 
                     "La date de fin doit être postérieure ou égale à la date de début");
+        }
+
+        if (!req.dateDebut().equals(restriction.getDateDebut())
+                && req.dateDebut().isBefore(LocalDate.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "La date de début ne peut pas être dans le passé");
         }
 
         // Résoudre la ville via MS1 (ou utiliser nom fourni si MS1 désactivé)

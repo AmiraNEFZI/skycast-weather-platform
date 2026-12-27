@@ -49,6 +49,11 @@ public class VilleService {
             if (nomNettoye != null && nomNettoye.isEmpty()) {
                 nomNettoye = null;
             }
+
+            if (nomNettoye == null) {
+                return resoudreAuMieux(villeId);
+            }
+
             log.debug("Vérification MS1 désactivée : villeId={}, nom={}", villeId, nomNettoye);
             return new VilleInfo(villeId, nomNettoye, null, null);
         }
@@ -123,6 +128,40 @@ public class VilleService {
             log.error("MS1 : erreur inattendue pour cityId={} : {}", cityId, e.getMessage(), e);
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, 
                     "Réponse invalide du service de localisation");
+        }
+    }
+
+    private VilleInfo resoudreAuMieux(String villeId) {
+        Long cityId;
+        try {
+            cityId = Long.parseLong(villeId);
+            if (cityId <= 0) {
+                return new VilleInfo(villeId, null, null, null);
+            }
+        } catch (NumberFormatException | NullPointerException e) {
+            return new VilleInfo(villeId, null, null, null);
+        }
+
+        CacheEntry cached = cache.get(villeId);
+        if (cached != null && System.currentTimeMillis() < cached.expiration) {
+            return cached.villeInfo;
+        }
+
+        try {
+            VilleDto dto = locationClient.getById(cityId);
+            if (dto == null || dto.name() == null) {
+                log.warn("Résolution MS1 indisponible pour villeId={}", villeId);
+                return new VilleInfo(villeId, null, null, null);
+            }
+
+            Double lat = dto.latitude() != null ? dto.latitude().doubleValue() : null;
+            Double lon = dto.longitude() != null ? dto.longitude().doubleValue() : null;
+            VilleInfo info = new VilleInfo(villeId, dto.name(), lat, lon);
+            cache.put(villeId, new CacheEntry(info, System.currentTimeMillis() + CACHE_DURATION_MS));
+            return info;
+        } catch (Exception e) {
+            log.warn("Résolution MS1 indisponible pour villeId={}", villeId);
+            return new VilleInfo(villeId, null, null, null);
         }
     }
 
