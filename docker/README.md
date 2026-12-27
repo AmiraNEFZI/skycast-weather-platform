@@ -1,6 +1,6 @@
 # SkyCast - Docker Compose
 
-Tout tourne dans des conteneurs : MS1, MS2, MS3, MS4, MS5, MS6, PostgreSQL (MS1), MySQL (MS2), MongoDB (MS4), MongoDB dedie (MS3), PostgreSQL (MS5), InfluxDB (MS6), RabbitMQ, Keycloak, Eureka, Gateway et Frontend.
+Tout tourne dans des conteneurs : MS1, MS2, MS3, MS4, MS5, MS6, MS7, PostgreSQL (MS1), MySQL (MS2), MongoDB (MS4), MongoDB dedie (MS3), PostgreSQL (MS5), PostgreSQL (MS7), InfluxDB (MS6), RabbitMQ, Keycloak, Eureka, Gateway et Frontend.
 
 ## 1. Preparation
 
@@ -10,7 +10,7 @@ Copier le modele et remplacer les mots de passe (lettres/chiffres uniquement, pa
 cp .env.example .env
 ```
 
-Renseigner aussi `MS5_DB_USERNAME` et `MS5_DB_PASSWORD` dans `.env` pour le profil `ms5` (si elles sont absentes, le compose retombe sur les identifiants PostgreSQL de MS1 pour ne pas casser les anciens `.env`).
+Renseigner aussi `MS5_DB_USERNAME`/`MS5_DB_PASSWORD` (profil `ms5`) et `MS7_DB_USERNAME`/`MS7_DB_PASSWORD` (profil `ms7`) dans `.env`. Si elles sont absentes, le compose retombe sur les identifiants PostgreSQL de MS1 pour ne pas casser les anciens `.env`.
 
 Pour le profil `ms6`, renseigner `INFLUXDB_ADMIN_USERNAME`, `INFLUXDB_ADMIN_PASSWORD`, `INFLUXDB_ORG`, `INFLUXDB_BUCKET` et `INFLUXDB_TOKEN` (token d'API InfluxDB). Options du planificateur : `MS6_SCHEDULER_ENABLED`, `MS6_SCHEDULER_CRON`, `MS6_SCHEDULER_CITY_IDS`.
 
@@ -100,16 +100,28 @@ MS5 consomme cette routing key via la queue durable `ms5.air-quality-updated.que
 
 Routes publiques via la Gateway : `GET /api/air-quality/current/{villeId}`, `GET /api/air-quality/current/{villeId}/auto`, `GET /api/air-quality/history/{villeId}?hours=24` et `GET /api/air-quality/average/{villeId}`. Les ecritures/synchronisations (`POST /api/air-quality/releves`, `PUT/DELETE /api/air-quality/releves/...`, `POST /api/air-quality/sync/{villeId}`, `POST /api/air-quality/history/{villeId}/import`) necessitent un jeton Keycloak avec le role `admin`.
 
-## 7. Tout lancer en meme temps
+## 7. MS7 : historique meteo et analytique (profil ms7)
+
+Le profil `ms7` lance `postgres-ms7` (base `skycast_history`, port hote `${MS7_POSTGRES_PORT:-5434}`) et `ms7-history` (port `9087`). MS7 lit les villes via MS1, la meteo actuelle via MS3 (`/api/forecasts/actuelle/{villeId}`) et consomme `location.deleted` sur la queue `ms7.location-deleted.queue` de l'exchange `skycast.events`.
 
 ```bash
-docker compose --profile amira --profile yassmin --profile ms3 --profile ms5 --profile ms6 up -d --build
+docker compose --profile ms7 up -d --build
 ```
 
-Les volumes (`postgres-data`, `mysql-data`, `mongo-data`, `ms3-mongo-data`, `ms5-postgres-data`, `influxdb-data`, `keycloak-data`) sont conserves entre les phases. Pour repartir de zero :
+Route Gateway : `GET/POST/PUT/DELETE /api/history/**` (lecture authentifiee, ecriture admin).
+
+## 8. Tout lancer en meme temps (les 7 MS)
+
+Le profil `all` active tous les microservices et toutes les bases :
 
 ```bash
-docker compose --profile amira --profile yassmin --profile ms3 --profile ms5 --profile ms6 down -v
+docker compose --profile all up -d --build
+```
+
+Les volumes (`postgres-data`, `mysql-data`, `mongo-data`, `ms3-mongo-data`, `ms5-postgres-data`, `ms7-postgres-data`, `influxdb-data`, `keycloak-data`) sont conserves entre les phases. Pour repartir de zero :
+
+```bash
+docker compose --profile all down -v
 ```
 
 ## URLs utiles
@@ -125,6 +137,7 @@ docker compose --profile amira --profile yassmin --profile ms3 --profile ms5 --p
 | MS4 | http://localhost:8084/api |
 | MS5 | http://localhost:8095 |
 | MS6 | http://localhost:8086 |
+| MS7 | http://localhost:9087 |
 | InfluxDB | http://localhost:8088 |
 | Eureka | http://localhost:8761 |
 | RabbitMQ management | http://localhost:15673 (`RABBITMQ_DEFAULT_USER` / `RABBITMQ_DEFAULT_PASS`) |

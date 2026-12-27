@@ -16,11 +16,15 @@
 #   MS6 (qualite de l'air et UV) :
 #       docker compose --profile ms6 up -d --build
 #
-# Tout lancer en meme temps (MS1 + MS2 + MS3 + MS4 + MS5 + MS6) :
-#       docker compose --profile amira --profile yassmin --profile ms3 --profile ms5 --profile ms6 up -d --build
+#   MS7 (historique meteo et analytique) :
+#       docker compose --profile ms7 up -d --build
+#
+# Tout lancer en meme temps (MS1 + MS2 + MS3 + MS4 + MS5 + MS6 + MS7 + infra) :
+#       docker compose --profile all up -d --build
 #
 # Avant le premier lancement : copier .env.example en .env et remplir les mots de passe,
-# y compris MS5_DB_USERNAME/MS5_DB_PASSWORD (profil ms5) et INFLUXDB_TOKEN/INFLUXDB_ADMIN_PASSWORD (profil ms6).
+# y compris MS5_DB_USERNAME/MS5_DB_PASSWORD (profil ms5), MS7_DB_USERNAME/MS7_DB_PASSWORD
+# (profil ms7) et INFLUXDB_TOKEN/INFLUXDB_ADMIN_PASSWORD (profil ms6).
 # Les images sont nommees <compte Docker Hub>/skycast-...:1.0
 name: skycast
 
@@ -44,7 +48,7 @@ services:
       retries: 10
 
   mysql:                   # base de MS2 (profil amira)
-    profiles: ["amira"]
+    profiles: ["amira", "all"]
     image: mysql:8.4
     container_name: skycast-mysql
     command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
@@ -64,7 +68,7 @@ services:
       start_period: 30s
 
   mongodb:                 # base de MS4 (profil yassmin)
-    profiles: ["yassmin"]
+    profiles: ["yassmin", "all"]
     image: mongo:7
     container_name: skycast-mongodb
     command: ["--wiredTigerCacheSizeGB", "0.25"]
@@ -82,7 +86,7 @@ services:
       retries: 10
 
   mongodb-ms3:            # base de MS3 (profil ms3)
-    profiles: ["ms3"]
+    profiles: ["ms3", "all"]
     image: mongo:7
     container_name: skycast-ms3-mongodb
     command: ["--wiredTigerCacheSizeGB", "0.25"]
@@ -115,7 +119,7 @@ services:
       retries: 12
 
   postgres-ms5:
-    profiles: ["ms5"]
+    profiles: ["ms5", "all"]
     image: postgres:16-alpine
     container_name: skycast-ms5-postgres
     ports:
@@ -128,13 +132,31 @@ services:
     volumes:
       - ms5-postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d notifications_db"]
+      test: ["CMD-SHELL", "pg_isready -U $${MS5_DB_USERNAME:-$${POSTGRES_USER}} -d notifications_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  postgres-ms7:            # base de MS7 (profil ms7)
+    profiles: ["ms7", "all"]
+    image: postgres:16-alpine
+    container_name: skycast-ms7-postgres
+    ports:
+      - "${MS7_POSTGRES_PORT:-5434}:5432"
+    environment:
+      POSTGRES_DB: skycast_history
+      POSTGRES_USER: ${MS7_DB_USERNAME:-${POSTGRES_USER}}
+      POSTGRES_PASSWORD: ${MS7_DB_PASSWORD:-${POSTGRES_PASSWORD}}
+    volumes:
+      - ms7-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${MS7_DB_USERNAME:-$${POSTGRES_USER}} -d skycast_history"]
       interval: 5s
       timeout: 5s
       retries: 12
 
   mailpit:                 # capture des courriels d'alerte MS5 (profil ms5)
-    profiles: ["ms5"]
+    profiles: ["ms5", "all"]
     image: axllent/mailpit:v1.21
     container_name: skycast-mailpit
     ports:
@@ -144,7 +166,7 @@ services:
       MP_MAX_MESSAGES: 500
 
   influxdb:                # base de MS6 (profil ms6)
-    profiles: ["ms6"]
+    profiles: ["ms6", "all"]
     image: influxdb:2.7-alpine
     container_name: skycast-influxdb
     ports:
@@ -168,7 +190,7 @@ services:
 
   rabbitmq-policies:
     # Installe les politiques DLQ/retention MS5 sur le broker (profil ms5).
-    profiles: ["ms5"]
+    profiles: ["ms5", "all"]
     image: curlimages/curl:8.11.0
     container_name: skycast-ms5-rabbitmq-policies
     depends_on:
@@ -267,7 +289,7 @@ services:
 
   # ---------- MS3 : Previsions meteo (Ilef, profil ms3) ----------
   ms3-forecast:
-    profiles: ["ms3"]
+    profiles: ["ms3", "all"]
     build:
       context: ./Backend/forecast-service
       dockerfile: ../../docker/spring-service.Dockerfile
@@ -308,7 +330,7 @@ services:
 
   # ---------- MS2 : Irrigation (Amira, profil amira) ----------
   ms2-irrigation:
-    profiles: ["amira"]
+    profiles: ["amira", "all"]
     build:
       context: ./Backend/irrigation-service
       dockerfile: ../../docker/spring-service.Dockerfile
@@ -354,7 +376,7 @@ services:
 
   # ---------- MS4 : Favorites & Preferences (Yassmin, profil yassmin) ----------
   ms4-favorites:
-    profiles: ["yassmin"]
+    profiles: ["yassmin", "all"]
     build: ./Backend/favorites-preferences-service
     image: ${DOCKERHUB_USER:-dockeryassm}/skycast-ms4-favorites:1.0
     container_name: skycast-ms4
@@ -373,8 +395,8 @@ services:
         condition: service_healthy
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx256m"
-      # Spring Boot 4 : la propriete s'appelle spring.mongodb.uri
-      SPRING_MONGODB_URI: mongodb://${MONGO_ROOT_USERNAME}:${MONGO_ROOT_PASSWORD}@mongodb:27017/skycast_favorites?authSource=admin
+      # MS4 lit ${MONGODB_URI} dans application.properties (spring.mongodb.uri)
+      MONGODB_URI: mongodb://${MONGO_ROOT_USERNAME}:${MONGO_ROOT_PASSWORD}@mongodb:27017/skycast_favorites?authSource=admin
       SPRING_RABBITMQ_HOST: rabbitmq
       SPRING_RABBITMQ_PORT: "5672"
       SPRING_RABBITMQ_USERNAME: ${RABBITMQ_DEFAULT_USER}
@@ -387,7 +409,7 @@ services:
 
   # ---------- MS5 : Notifications et alertes (Aziz) ----------
   ms5-notifications:
-    profiles: ["ms5"]
+    profiles: ["ms5", "all"]
     build:
       context: ./Backend/notification-alert-service/notification-alert
       dockerfile: Dockerfile
@@ -447,7 +469,7 @@ services:
 
   # ---------- MS6 : Qualite de l'air et UV (Yassine, profil ms6) ----------
   ms6-air-quality:
-    profiles: ["ms6"]
+    profiles: ["ms6", "all"]
     build:
       context: ./Backend/air-quality-uv-service
       dockerfile: Dockerfile
@@ -495,6 +517,53 @@ services:
       start_period: 240s
     restart: on-failure
 
+  # ---------- MS7 : Historique meteo et analytique (profil ms7) ----------
+  ms7-history:
+    profiles: ["ms7", "all"]
+    build:
+      context: ./Backend/weather-history-analytics-service
+      dockerfile: Dockerfile
+    image: ${DOCKERHUB_USER:-local}/skycast-ms7-history:local
+    container_name: skycast-ms7
+    ports:
+      - "9087:9087"
+    depends_on:
+      postgres-ms7:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      ms1-location:
+        condition: service_healthy
+      ms3-forecast:        # MS7 interroge MS3 via Eureka (optionnel si le profil ms3 est absent)
+        condition: service_healthy
+        required: false
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx256m"
+      SERVER_PORT: "9087"
+      DB_URL: jdbc:postgresql://postgres-ms7:5432/skycast_history
+      DB_USERNAME: ${MS7_DB_USERNAME:-${POSTGRES_USER}}
+      DB_PASSWORD: ${MS7_DB_PASSWORD:-${POSTGRES_PASSWORD}}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USERNAME: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS}
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      EUREKA_CLIENT_REGISTRY_FETCH_INTERVAL_SECONDS: "5"
+      KEYCLOAK_ISSUER_URI: http://localhost:${KEYCLOAK_HTTP_PORT:-8080}/realms/SkyCast
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/SkyCast/protocol/openid-connect/certs
+      MS1_VERIFICATION_ENABLED: ${MS7_MS1_VERIFICATION_ENABLED:-true}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9087/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 240s
+    restart: on-failure
+
   # ---------- Passerelle + site web (communs a toutes les phases) ----------
   api-gateway:
     build:
@@ -536,6 +605,7 @@ services:
 volumes:
   postgres-data:
   ms5-postgres-data:
+  ms7-postgres-data:
   influxdb-data:
   mysql-data:
   mongo-data:
