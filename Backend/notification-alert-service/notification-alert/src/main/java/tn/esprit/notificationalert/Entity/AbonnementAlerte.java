@@ -30,6 +30,9 @@ public class AbonnementAlerte {
     @Column(name = "active")
     private Boolean active = true;
 
+    @Column(name = "courriel_destinataire", length = 320)
+    private String courrielDestinataire;
+
     protected AbonnementAlerte() {
     }
 
@@ -52,6 +55,14 @@ public class AbonnementAlerte {
 
     public boolean isActive() {
         return active == null || active;
+    }
+
+    public String getCourrielDestinataire() {
+        return courrielDestinataire;
+    }
+
+    public void setCourrielDestinataire(String courrielDestinataire) {
+        this.courrielDestinataire = courrielDestinataire;
     }
 
     public void setActive(boolean active) {

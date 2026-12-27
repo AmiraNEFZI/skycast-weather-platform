@@ -9,8 +9,13 @@
   </button>
   <button type="button" class="button button-secondary" [attr.aria-pressed]="tab() === 'notifications'" (click)="tab.set('notifications')">
     Notifications
-    @if (notifications.state().value; as result) {
-      <span class="badge">{{ result.totalNonLues }} {{ result.totalNonLues === 1 ? 'non lue' : 'non lues' }}</span>
+    @if (notificationSnapshot(); as result) {
+      @if (result.totalNonLues > 0) {
+        <span class="notification-count" aria-hidden="true" [title]="result.totalNonLues + (result.totalNonLues === 1 ? ' notification non lue' : ' notifications non lues')">
+          {{ result.totalNonLues > 99 ? '99+' : result.totalNonLues }}
+        </span>
+        <span class="visually-hidden">{{ result.totalNonLues }} {{ result.totalNonLues === 1 ? 'notification non lue' : 'notifications non lues' }}</span>
+      }
     }
   </button>
 </div>
@@ -21,6 +26,7 @@
 @if (write.error() && !editorOpen()) {
   <p class="error-text" role="alert">{{ write.error() }}</p>
 }
+<p class="visually-hidden" role="status" aria-live="polite">{{ toggleAnnouncement() }}</p>
 
 @switch (tab()) {
   @case ('rules') {
@@ -33,23 +39,29 @@
       </div>
 
       <div class="filters">
-        <label>
-          Ville
-          <select #city class="field" [value]="ruleCity()" (change)="ruleCity.set(city.value)">
-            <option value="">Toutes les villes</option>
-            @for (item of ruleCities(); track item.id) {
-              <option [value]="item.id">{{ item.name }}</option>
-            }
-          </select>
-        </label>
-        <label>
-          État
-          <select #status class="field" [value]="ruleState()" (change)="ruleState.set(status.value)">
-            <option value="">Toutes</option>
-            <option value="true">Actives</option>
-            <option value="false">Inactives</option>
-          </select>
-        </label>
+        <div class="filter-control">
+          <span class="filter-label">Ville</span>
+          <details class="filter-dropdown">
+            <summary><span>{{ ruleCityLabel() }}</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7 5 5 5-5"/></svg></summary>
+            <div class="filter-menu" role="group" aria-label="Filtrer les règles par ville">
+              <button type="button" [class.filter-option-selected]="!ruleCity()" [attr.aria-pressed]="!ruleCity()" (click)="chooseRuleCity('', $event)">Toutes les villes</button>
+              @for (item of ruleCities(); track item.id) {
+                <button type="button" [class.filter-option-selected]="ruleCity() === item.id" [attr.aria-pressed]="ruleCity() === item.id" (click)="chooseRuleCity(item.id, $event)">{{ item.name }}</button>
+              }
+            </div>
+          </details>
+        </div>
+        <div class="filter-control">
+          <span class="filter-label">État</span>
+          <details class="filter-dropdown">
+            <summary><span>{{ ruleState() === 'true' ? 'Actives' : ruleState() === 'false' ? 'Inactives' : 'Toutes' }}</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7 5 5 5-5"/></svg></summary>
+            <div class="filter-menu" role="group" aria-label="Filtrer les règles par état">
+              <button type="button" [class.filter-option-selected]="!ruleState()" [attr.aria-pressed]="!ruleState()" (click)="chooseRuleState('', $event)">Toutes</button>
+              <button type="button" [class.filter-option-selected]="ruleState() === 'true'" [attr.aria-pressed]="ruleState() === 'true'" (click)="chooseRuleState('true', $event)">Actives</button>
+              <button type="button" [class.filter-option-selected]="ruleState() === 'false'" [attr.aria-pressed]="ruleState() === 'false'" (click)="chooseRuleState('false', $event)">Inactives</button>
+            </div>
+          </details>
+        </div>
       </div>
 
       <app-content-state [status]="rules.state().status" errorMessage="Impossible de charger vos règles." (retry)="rules.retry()">
@@ -63,14 +75,22 @@
               <span class="badge" [class.rule-inactive]="!rule.active">{{ rule.active ? 'Active' : 'Inactive' }}</span>
             </div>
             <div class="form-buttons rule-actions">
-              <button #modify type="button" class="button button-secondary" [disabled]="write.busy()" (click)="open(editor, modify, rule)">
-                Modifier
+              <button #modify type="button" class="button button-secondary action-button" [disabled]="write.busy()" (click)="open(editor, modify, rule)" aria-label="Modifier cette règle" title="Modifier la règle">
+                <svg class="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg>
+                <span>Modifier</span>
               </button>
-              <button type="button" class="button button-secondary" [disabled]="write.busy()" (click)="toggle(rule)">
-                {{ rule.active ? 'Désactiver' : 'Activer' }}
+              <button type="button" class="button button-secondary action-button" [class.action-activate]="!rule.active" [disabled]="write.busy()" (click)="toggle(rule)" [attr.aria-label]="rule.active ? 'Désactiver cette règle' : 'Activer cette règle'" [attr.title]="rule.active ? 'Désactiver la règle' : 'Activer la règle'">
+                @if (rule.active) {
+                  <svg class="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9 9v6M15 9v6"/></svg>
+                  <span>Désactiver</span>
+                } @else {
+                  <svg class="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 12 2 2 4-4"/></svg>
+                  <span>Activer</span>
+                }
               </button>
-              <button type="button" class="button button-secondary destructive" [disabled]="write.busy()" (click)="deleteRule(rule)">
-                Supprimer
+              <button type="button" class="button button-secondary action-button destructive" [disabled]="write.busy()" (click)="deleteRule(rule)" aria-label="Supprimer cette règle" title="Supprimer la règle">
+                <svg class="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6"/></svg>
+                <span>Supprimer</span>
               </button>
             </div>
           </article>
@@ -86,15 +106,13 @@
   @case ('subscriptions') {
     <section class="card section-stack">
       <h2>Mes abonnements aux alertes</h2>
-      <p class="muted">Le canal Application contrôle l’enregistrement des alertes dans l’onglet Notifications. Le canal Courriel enregistre votre préférence, mais l’envoi réel par courriel n’est pas encore configuré.</p>
+      <p class="muted">Le canal Application contrôle l’enregistrement des alertes dans l’onglet Notifications. Le canal Courriel envoie les alertes à l’adresse associée à votre compte Keycloak.</p>
       @if (subscriptionWrite.error()) {
         <p class="error-text" role="alert">{{ subscriptionWrite.error() }}</p>
       }
-      @if (subscriptionWrite.done()) {
-        <p role="status">L’abonnement a été mis à jour.</p>
-      }
+      <p class="visually-hidden" role="status" aria-live="polite">{{ subscriptionAnnouncement() }}</p>
       <app-content-state [status]="subscriptions.state().status" errorMessage="Impossible de charger vos abonnements." (retry)="subscriptions.retry()">
-        @for (rule of rules.state().value ?? []; track rule.id) {
+        @for (rule of displayRules(); track rule.id) {
           <article class="rule-card">
             <div class="rule-heading">
               <div>
@@ -103,17 +121,21 @@
               </div>
               <span class="badge" [class.rule-inactive]="!rule.active">{{ rule.active ? 'Active' : 'Inactive' }}</span>
             </div>
-            <div class="form-buttons rule-actions">
+            <div class="channel-options">
               @for (canal of subscriptionChannels; track canal) {
-                @if (subscriptionFor(rule.id, canal); as subscription) {
-                  <button type="button" class="button button-secondary" [disabled]="subscriptionWrite.busy()" (click)="changerAbonnement(rule.id, canal)">
-                    Se désabonner de {{ channelLabels[canal] }}
-                  </button>
-                } @else {
-                  <button type="button" class="button button-secondary" [disabled]="subscriptionWrite.busy()" (click)="changerAbonnement(rule.id, canal)">
-                    S’abonner à {{ channelLabels[canal] }}
-                  </button>
-                }
+                @let active = abonnementActif(rule.id, canal);
+                <button type="button" class="channel-toggle" [class.channel-toggle-enabled]="active" role="switch" [attr.aria-checked]="active" [attr.aria-label]="channelLabels[canal] + (active ? ' activé' : ' désactivé')" [disabled]="subscriptionWrite.busy() || subscriptions.state().status !== 'success'" (click)="changerAbonnement(rule.id, canal)">
+                  @if (canal === 'APPLICATION') {
+                    <svg class="channel-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
+                  } @else {
+                    <svg class="channel-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
+                  }
+                  <span class="channel-toggle-copy">
+                    <strong>{{ channelLabels[canal] }}</strong>
+                    <small>{{ active ? 'Activé' : 'Désactivé' }}</small>
+                  </span>
+                  <span class="channel-switch" [class.channel-switch-on]="active" aria-hidden="true"><span></span></span>
+                </button>
               }
             </div>
           </article>
@@ -128,43 +150,59 @@
     <section class="card section-stack">
       <div class="heading-row">
         <h2>Mes notifications</h2>
-        <button type="button" class="button button-secondary" [disabled]="notifications.state().status === 'loading' || notificationWrite.busy()" (click)="actualiserNotifications()">
-          Actualiser
+        <button type="button" class="button button-secondary icon-button" [attr.aria-busy]="notifications.state().status === 'loading' && notificationSnapshot() !== null" (click)="actualiserNotifications()" aria-label="Actualiser les notifications" title="Actualiser les notifications">
+          <svg class="action-icon refresh-icon" [class.refreshing]="notifications.state().status === 'loading' && notificationSnapshot() !== null" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.64 9A7 7 0 0 1 17.4 6.6L20 12"/><path d="M18.36 15A7 7 0 0 1 6.6 17.4L4 12"/></svg>
+          <span class="visually-hidden">Actualiser les notifications</span>
         </button>
       </div>
       <div class="filters">
-        <label>
-          Lecture
-          <select #read class="field" [value]="noticeRead()" (change)="noticeRead.set(read.value)">
-            <option value="">Toutes</option>
-            <option value="false">Non lues</option>
-            <option value="true">Lues</option>
-          </select>
-        </label>
+        <div class="filter-control">
+          <span class="filter-label">Lecture</span>
+          <details class="filter-dropdown">
+            <summary><span>{{ noticeRead() === 'false' ? 'Non lues' : noticeRead() === 'true' ? 'Lues' : 'Toutes' }}</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7 5 5 5-5"/></svg></summary>
+            <div class="filter-menu" role="group" aria-label="Filtrer les notifications par lecture">
+              <button type="button" [class.filter-option-selected]="!noticeRead()" [attr.aria-pressed]="!noticeRead()" (click)="chooseNoticeRead('', $event)">Toutes</button>
+              <button type="button" [class.filter-option-selected]="noticeRead() === 'false'" [attr.aria-pressed]="noticeRead() === 'false'" (click)="chooseNoticeRead('false', $event)">Non lues</button>
+              <button type="button" [class.filter-option-selected]="noticeRead() === 'true'" [attr.aria-pressed]="noticeRead() === 'true'" (click)="chooseNoticeRead('true', $event)">Lues</button>
+            </div>
+          </details>
+        </div>
       </div>
 
-      <app-content-state [status]="notifications.state().status" errorMessage="Impossible de charger vos notifications. Vérifiez votre connexion et votre session." (retry)="notifications.retry()">
-        @for (notice of filteredNotices(); track notice.id) {
-          <article class="notice-preview">
-            <div class="heading-row">
-              <strong class="notice-title">{{ notificationTitle(notice.type) }}</strong>
-              <span class="muted">
-                <time [attr.datetime]="notice.dateCreation">{{ notice.dateCreation | date:'dd/MM/yyyy HH:mm' }}</time>
-                · {{ notice.lue ? 'Lue' : 'Non lue' }}
-              </span>
-            </div>
-            <p class="notice-message">{{ notificationMessage(notice) }}</p>
-            @if (!notice.lue) {
-              <button type="button" class="button button-secondary" [disabled]="notificationWrite.busy()" (click)="marquerNotificationCommeLue(notice.id)">
-                Marquer comme lue
-              </button>
+      @if (notifications.state().status === 'error' && notificationSnapshot()) {
+        <p class="muted refresh-error" role="status">Actualisation impossible; les notifications déjà chargées sont conservées.</p>
+      }
+      <app-content-state [status]="notificationSnapshot() ? 'success' : notifications.state().status" errorMessage="Impossible de charger vos notifications. Vérifiez votre connexion et votre session." (retry)="notifications.retry()">
+        <div class="notice-list">
+          @for (notice of filteredNotices(); track notice.id) {
+            <article class="notice-preview" [class.notice-unread]="!notice.lue">
+              <div class="heading-row notice-heading">
+                <strong class="notice-title">{{ notificationTitle(notice.type) }}</strong>
+                <span class="notice-meta">
+                  <time [attr.datetime]="notice.dateCreation">{{ notice.dateCreation | date:'dd/MM/yyyy HH:mm' }}</time>
+                  <span class="notice-status" [class.notice-status-unread]="!notice.lue">
+                    <span class="notice-status-dot" aria-hidden="true"></span>
+                    {{ notice.lue ? 'Lue' : 'Non lue' }}
+                  </span>
+                  @if (!notice.lue) {
+                    <button type="button" class="button button-secondary notice-read-button" (click)="marquerNotificationCommeLue(notice.id)" aria-label="Marquer comme lue" title="Marquer comme lue">
+                      <svg class="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
+                    </button>
+                  } @else {
+                    <span class="notice-read-complete" role="img" aria-label="Notification lue" title="Notification lue">
+                      <svg class="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>
+                    </span>
+                  }
+                </span>
+              </div>
+              <p class="notice-message">{{ notificationMessage(notice) }}</p>
+            </article>
+          } @empty {
+            @if (notifications.state().status === 'success') {
+              <p class="muted">Aucune notification pour ce filtre.</p>
             }
-          </article>
-        } @empty {
-          @if (notifications.state().status === 'success') {
-            <p class="muted">Aucune notification pour ce filtre.</p>
           }
-        }
+        </div>
       </app-content-state>
     </section>
   }
@@ -176,10 +214,6 @@
 @if (notificationWrite.error()) {
   <p class="error-text" role="alert">{{ notificationWrite.error() }}</p>
 }
-@if (notificationWrite.done()) {
-  <p role="status">Notification marquée comme lue.</p>
-}
-
 <app-modal #editor label="Règle d’alerte" (closed)="closeEditor()">
   @if (editorOpen()) {
     <form class="profile-form" (submit)="save($event, editor)">

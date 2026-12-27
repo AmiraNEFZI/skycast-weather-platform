@@ -64,6 +64,7 @@ public class RestForecastSnapshotProvider implements ForecastSnapshotProvider {
             return new ForecastSnapshot(
                     identifiant,
                     villeId,
+                    event.cityName(),
                     actualiseLe,
                     fuseau,
                     List.of());
@@ -151,6 +152,7 @@ public class RestForecastSnapshotProvider implements ForecastSnapshotProvider {
         return new ForecastSnapshot(
                 identifiant,
                 villeId,
+                event.cityName(),
                 actualiseLe,
                 fuseau,
                 heures);

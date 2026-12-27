@@ -37,7 +37,8 @@ public class AbonnementAlerteController {
             @AuthenticationPrincipal Jwt jwt) {
 
         AbonnementAlerteDto resultat = service.changerEtat(
-                regleId, canal, true, jwt.getSubject());
+                regleId, canal, true, jwt.getSubject(),
+                jwt.getClaimAsString("email"));
         return ResponseEntity
                 .created(URI.create("/api/alertes/abonnements/" + resultat.id()))
                 .body(resultat);
@@ -50,7 +51,8 @@ public class AbonnementAlerteController {
             @RequestParam boolean active,
             @AuthenticationPrincipal Jwt jwt) {
         return service.changerEtat(
-                regleId, canal, active, jwt.getSubject());
+                regleId, canal, active, jwt.getSubject(),
+                jwt.getClaimAsString("email"));
     }
 
     @DeleteMapping("/abonnements/{id}")

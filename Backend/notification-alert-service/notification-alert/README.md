@@ -12,7 +12,7 @@ Spring Boot service registered in Eureka as `notification-alert-service`.
 - PostgreSQL uniqueness on recipient, notification type and reference; duplicate creation handles concurrent insertions.
 - Angular alerts page for rules, channels and notifications through the shared Gateway.
 
-## Weather alert profiles and current integration limits
+## Weather alert profiles and current integration
 
 The forecast consumer and its queue are active only under one of these profiles:
 
@@ -21,13 +21,15 @@ The forecast consumer and its queue are active only under one of these profiles:
 
 In Docker Compose, the `ms5` profile sets `SPRING_PROFILES_ACTIVE=local,forecast-rest` by default. Set `MS5_SPRING_PROFILES_ACTIVE=local,forecast-fixtures` to test the forecast consumer with the bundled fixture instead.
 
-Current repository limits:
+Producers in the integrated stack:
 
 - `Backend/forecast-service` (MS3) publishes `previsions.actualisees` after each successful Open-Meteo synchronization and exposes the hourly forecasts read by `forecast-rest`.
-- `Backend/air-quality-uv-service` (MS6) currently has no RabbitMQ publisher for `air-quality.updated`.
-- Therefore `AQI` and `UV` rules require an external producer (or a manually published test event) before they can trigger end to end. `favorite.added`, the `irrigation.*` events and `previsions.actualisees` are already produced by MS4/MS2/MS3.
+- `Backend/air-quality-uv-service` (MS6) publishes `air-quality.updated`, which MS5 consumes to evaluate AQI and UV rules.
+- MS4 publishes `favorite.added` and MS2 publishes the `irrigation.*` events.
 
-Location deletion processing, automatic Favorite alert activation and real email delivery are not implemented by this milestone. Deleting a rule removes its subscriptions. Notification updates require Actualiser; no push delivery is implemented.
+Application subscriptions suppress forecast, AQI and UV in-app notifications; `COURRIEL` sends forecast, AQI and UV rule alerts through the configured SMTP relay. In the shared Compose stack, Mailpit captures these emails locally (see [Courriels d'alerte](#courriels-dalerte-en-développement)). Location deletion processing, automatic Favorite alert activation, push delivery and SMS are not implemented. Deleting a rule removes its subscriptions; notification updates require Actualiser.
+
+Public city alerts (`alert.issued` / `alert.cancelled`) are generated from the same hourly forecast snapshot and consumed by MS1; see `RABBITMQ_EVENTS.md` for criteria and payloads.
 
 ## Local setup
 
@@ -71,9 +73,11 @@ The shared Gateway routes `/api/notifications/**` and `/api/alertes/**` to `lb:/
 
 The shared Keycloak realm provides the `user` and `admin` realm roles, mapped by `KeycloakJwtAuthenticationConverter` to `ROLE_USER`/`ROLE_ADMIN`.
 
+Alert subscriptions are persisted per owned rule. Application delivery is enabled by default, including for existing rules, and disabling it prevents forecast/AQI alert rows from being created. Other event notifications (favorites and irrigation) are not controlled by rule subscriptions. COURRIEL sends forecast, AQI and UV rule alerts through the configured SMTP relay; the shared Compose setup uses Mailpit to capture them locally. Deleting a rule removes its subscriptions. Notification updates require Actualiser; no push delivery is implemented.
+
 ## Database compatibility
 
-Flyway migration `V1__allow_weather_alert_notification_types.sql` updates the notification type check constraint in place and keeps existing notification rows. Hibernate adds the nullable `active` field to existing subscription tables; a null value is interpreted as active for backward compatibility. Keep `uk_notification_utilisateur_type_reference` on `utilisateur_id`, `type`, `reference_id`.
+Flyway migration `V1__allow_weather_alert_notification_types.sql` updates the notification type check constraint in place and keeps existing notification rows. `V2__store_alert_email_recipient.sql` adds a nullable email address to subscriptions without changing existing rows. Hibernate adds the nullable `active` field to existing subscription tables; a null value is interpreted as active for backward compatibility. Existing COURRIEL subscriptions need to be toggled off and on once to capture the account email. Keep `uk_notification_utilisateur_type_reference` on `utilisateur_id`, `type`, `reference_id`.
 
 ## Event identity and limitations
 
@@ -83,6 +87,19 @@ Bounded listener retries and a dead-letter queue are configured. Broker policies
 
 ## Verification
 
-`./mvnw test` runs the Spring context test against an in-memory H2 database with external clients disabled; no running PostgreSQL, RabbitMQ, Eureka or Keycloak is required.
+`./mvnw test` runs the automated tests against an in-memory H2 database with external clients disabled; no running PostgreSQL, RabbitMQ, Eureka or Keycloak is required. Automated tests cover context startup, subscription defaults, email message construction and forecast-event binding.
 
 The milestone was also manually exercised with two users: JWT authentication, role denial/restoration, rule ownership, notification ownership and reading, duplicate event delivery, Favorite notifications, low-reserve notifications and multi-recipient restrictions. No broad automated endpoint coverage is claimed.
+
+## Courriels d'alerte en développement
+
+Dans la stack Docker Compose partagée, MS5 envoie les alertes souscrites au service Mailpit local. Mailpit capture les courriels pour les tests : ils ne sont pas remis à de vraies boîtes de réception.
+
+- Interface de consultation : `http://localhost:8025`
+- SMTP utilisé par MS5 dans Docker : `mailpit:1025`
+- Pour tester MS5 lancé hors Docker, définir `MAIL_HOST=localhost`, `MAIL_PORT=1025` et `MAIL_ENABLED=true`.
+- L'activation du canal `COURRIEL` prend l'adresse `email` du jeton Keycloak et la conserve sur l'abonnement.
+- Pour utiliser SendGrid, créer une clé API limitée à l'envoi de courriels (`Mail Send`) et vérifier l'adresse expéditeur dans SendGrid. Pour un usage en production, authentifier le domaine expéditeur.
+- Dans le `.env` local, remplacer les paramètres Mailpit par `MAIL_HOST=smtp.sendgrid.net`, `MAIL_PORT=587`, `MAIL_USERNAME=apikey`, `MAIL_PASSWORD=<clé API SendGrid>`, `MAIL_SMTP_AUTH=true` et `MAIL_SMTP_STARTTLS=true`. `MAIL_FROM` doit être l'adresse expéditeur vérifiée.
+- La vraie clé reste uniquement dans le `.env` local : ne pas l'ajouter à `.env.example`, au code ou à Git. Après modification du `.env`, recréer MS5 avec `docker compose up -d --build ms5-notifications` pour appliquer les variables.
+- Pour revenir au test local, remettre `MAIL_HOST=mailpit`, `MAIL_PORT=1025`, un expéditeur local, et désactiver SMTP AUTH et STARTTLS.

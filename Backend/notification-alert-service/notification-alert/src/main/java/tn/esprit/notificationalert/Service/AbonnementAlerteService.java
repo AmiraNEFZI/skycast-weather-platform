@@ -15,6 +15,7 @@ import tn.esprit.notificationalert.dto.AbonnementAlerteDto;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -24,18 +25,27 @@ public class AbonnementAlerteService {
 
     private final AbonnementAlerteRepository abonnements;
     private final RegleAlerteRepository regles;
+    private final boolean courrielActive;
 
     public AbonnementAlerteService(
             AbonnementAlerteRepository abonnements,
-            RegleAlerteRepository regles) {
+            RegleAlerteRepository regles,
+            @org.springframework.beans.factory.annotation.Value(
+                    "${app.notifications.email.enabled:false}")
+            boolean courrielActive) {
         this.abonnements = abonnements;
         this.regles = regles;
+        this.courrielActive = courrielActive;
     }
 
     public List<AbonnementAlerteDto> lister(String createurId) {
         List<AbonnementAlerte> enregistres = abonnements.listerParCreateur(createurId);
         List<AbonnementAlerteDto> resultat = enregistres.stream()
                 .filter(AbonnementAlerte::isActive)
+                .filter(abonnement -> abonnement.getCanal() != CanalNotification.COURRIEL
+                        || (courrielActive
+                        && abonnement.getCourrielDestinataire() != null
+                        && !abonnement.getCourrielDestinataire().isBlank()))
                 .map(AbonnementAlerteDto::depuis)
                 .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
 
@@ -63,10 +73,19 @@ public class AbonnementAlerteService {
             UUID regleId,
             CanalNotification canal,
             boolean active,
-            String createurId) {
+            String createurId,
+            String courrielUtilisateur) {
 
         if (canal == null) {
             throw new IllegalArgumentException("Le canal est obligatoire.");
+        }
+
+        if (canal == CanalNotification.COURRIEL
+                && active
+                && !courrielActive) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "L'envoi de courriels n'est pas configuré.");
         }
 
         RegleAlerte regle = regles
@@ -77,6 +96,20 @@ public class AbonnementAlerteService {
         AbonnementAlerte abonnement = abonnements
                 .findByRegle_IdAndCanal(regleId, canal)
                 .orElseGet(() -> new AbonnementAlerte(regle, canal));
+
+        if (canal == CanalNotification.COURRIEL && active) {
+            String destinataire = courrielUtilisateur;
+            if (destinataire == null || destinataire.isBlank()) {
+                destinataire = abonnement.getCourrielDestinataire();
+            }
+            if (!estCourrielValide(destinataire)) {
+                throw new ResponseStatusException(
+                        HttpStatus.UNPROCESSABLE_ENTITY,
+                        "Aucune adresse e-mail valide n'est présente dans votre session Keycloak.");
+            }
+            abonnement.setCourrielDestinataire(destinataire.trim());
+        }
+
         abonnement.setActive(active);
 
         try {
@@ -96,6 +129,19 @@ public class AbonnementAlerteService {
                 .orElse(canal == CanalNotification.APPLICATION);
     }
 
+    public Optional<String> courrielActif(UUID regleId) {
+        if (!courrielActive) {
+            return Optional.empty();
+        }
+
+        return abonnements.findByRegle_IdAndCanal(
+                        regleId,
+                        CanalNotification.COURRIEL)
+                .filter(AbonnementAlerte::isActive)
+                .map(AbonnementAlerte::getCourrielDestinataire)
+                .filter(courriel -> courriel != null && !courriel.isBlank());
+    }
+
     @Transactional
     public void supprimer(UUID id, String createurId) {
         AbonnementAlerte abonnement = abonnements
@@ -104,5 +150,11 @@ public class AbonnementAlerteService {
                         "Abonnement introuvable ou inaccessible."));
         abonnement.setActive(false);
         abonnements.save(abonnement);
+    }
+
+    private boolean estCourrielValide(String courriel) {
+        return courriel != null
+                && courriel.length() <= 320
+                && courriel.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
     }
 }

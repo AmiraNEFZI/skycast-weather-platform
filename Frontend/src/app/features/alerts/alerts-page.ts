@@ -1,9 +1,9 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, ElementRef, HostListener, inject, signal } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
-import { catchError, distinctUntilChanged, forkJoin, map, of, switchMap, throwError } from 'rxjs';
+import { catchError, distinctUntilChanged, forkJoin, map, of, switchMap, tap, throwError } from 'rxjs';
 import { SESSION } from '../../core/session/session-provider';
 import { toApiError } from '../../core/auth/api-error';
 import { NotificationApi, NotificationsApi } from './data/notifications-api';
@@ -41,23 +41,77 @@ const localRuleCityFixtures: readonly City[] = [
     [aria-pressed=true] { background: var(--accent-soft); }
     .alerts-nav { align-items: center; }
     .alerts-nav button { gap: .45rem; }
+    .notification-count { display: inline-grid; min-width: 1.08rem; height: 1.08rem; place-items: center; margin-inline-start: .08rem; padding: 0 .23rem; border-radius: 999px; color: #fff; background: #b4233a; font-size: .68rem; font-weight: 750; line-height: 1; font-variant-numeric: tabular-nums; }
     .rules-view { display: grid; gap: 1rem; }
-    .rule-card, .notice-preview { border: 1px solid var(--line); border-radius: .75rem; padding: .85rem 1rem; }
+    .rule-card, .notice-preview { border: 1px solid var(--line); border-radius: .8rem; padding: .9rem 1rem; background: var(--surface); transition: border-color .18s ease, box-shadow .18s ease, background-color .18s ease; }
+    .rule-card:hover, .notice-preview:hover { border-color: color-mix(in srgb, var(--accent) 48%, var(--line)); box-shadow: 0 5px 18px rgb(20 36 69 / 6%); }
+    .rule-card { background: color-mix(in srgb, var(--accent-soft) 12%, var(--surface)); }
     .rule-card + .rule-card { margin-top: .65rem; }
     .rule-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .55rem 1rem; align-items: center; }
     .rule-description { margin: .25rem 0 0; }
-    .rule-actions { margin-top: .7rem; }
-    .rule-actions button { padding: .4rem .65rem; }
+    .rule-actions { margin-top: .8rem; gap: .45rem; }
+    .action-button { gap: .38rem; padding: .38rem .62rem; font-size: .86rem; line-height: 1.25; transition: transform .15s ease, background-color .15s ease, border-color .15s ease; }
+    .action-button:hover:not(:disabled), .notice-read-button:hover:not(:disabled) { transform: translateY(-1px); }
+    .action-icon { width: 1rem; height: 1rem; flex: none; }
+    .action-activate { color: var(--accent-text); background: var(--accent-soft); border-color: transparent; }
+    .destructive:not(:disabled) { color: var(--danger); background: color-mix(in srgb, var(--danger) 6%, var(--surface)); }
     .rule-inactive { color: var(--muted); background: var(--background); }
     .city-results { display: grid; gap: .35rem; margin-top: .4rem; }
+    .filter-control { display: grid; gap: .25rem; min-width: 9rem; }
+    .filter-label { color: var(--text); }
+    .filter-dropdown { position: relative; min-width: 9rem; }
+    .filter-dropdown > summary { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 2.65rem; padding: .48rem .75rem; border: 1px solid var(--line); border-radius: .65rem; color: var(--text); background: color-mix(in srgb, var(--accent-soft) 36%, var(--surface)); font-weight: 550; cursor: pointer; list-style: none; transition: border-color .16s ease, box-shadow .16s ease, background-color .16s ease; }
+    .filter-dropdown > summary::-webkit-details-marker { display: none; }
+    .filter-dropdown > summary:hover, .filter-dropdown[open] > summary { border-color: var(--accent); }
+    .filter-dropdown > summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+    .filter-dropdown > summary > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .filter-dropdown > summary svg { width: 1rem; height: 1rem; flex: none; fill: none; stroke: var(--muted); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: transform .16s ease; }
+    .filter-dropdown[open] > summary svg { transform: rotate(180deg); }
+    .filter-menu { position: absolute; z-index: 5; top: calc(100% + .35rem); left: 0; display: grid; gap: .15rem; width: max-content; min-width: 100%; max-height: 15rem; overflow-y: auto; padding: .3rem; border: 1px solid var(--line); border-radius: .7rem; background: var(--surface); box-shadow: 0 10px 28px rgb(20 36 69 / 16%); }
+    .filter-menu button { display: flex; align-items: center; width: 100%; padding: .48rem .6rem; border: 0; border-radius: .45rem; color: var(--text); background: transparent; text-align: start; white-space: nowrap; cursor: pointer; }
+    .filter-menu button:hover, .filter-menu button:focus-visible { background: var(--accent-soft); }
+    .filter-menu button.filter-option-selected { color: var(--accent-text); background: var(--accent-soft); font-weight: 650; }
+    .channel-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .6rem; margin-top: .55rem; }
+    .channel-toggle { display: grid; grid-template-columns: 1.25rem minmax(0, 1fr) auto; align-items: center; gap: .6rem; width: 100%; min-height: 3.35rem; padding: .58rem .72rem; border: 1px solid var(--line); border-radius: .75rem; color: var(--text); background: var(--surface); text-align: start; cursor: pointer; transition: border-color .16s ease, background-color .16s ease, transform .16s ease; }
+    .channel-toggle:hover:not(:disabled) { border-color: var(--accent); transform: translateY(-1px); }
+    .channel-toggle:disabled { cursor: wait; opacity: .65; }
+    .channel-toggle-enabled { border-color: color-mix(in srgb, var(--accent) 65%, var(--line)); background: color-mix(in srgb, var(--accent-soft) 42%, var(--surface)); }
+    .channel-icon { width: 1.15rem; height: 1.15rem; color: var(--muted); }
+    .channel-toggle-enabled .channel-icon { color: var(--accent-text); }
+    .channel-toggle-copy { display: grid; gap: .04rem; }
+    .channel-toggle-copy strong { font-size: .9rem; line-height: 1.25; }
+    .channel-toggle-copy small { color: var(--muted); font-size: .74rem; line-height: 1.2; }
+    .channel-switch { display: inline-flex; align-items: center; width: 2rem; height: 1.15rem; padding: .14rem; border-radius: 999px; background: var(--line); transition: background-color .16s ease; }
+    .channel-switch > span { width: .87rem; height: .87rem; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 3px rgb(0 0 0 / 18%); transition: transform .16s ease; }
+    .channel-switch-on { background: var(--accent); }
+    .channel-switch-on > span { transform: translateX(.85rem); }
     .notice-title { margin: 0; }
-    .notice-message { margin: .25rem 0; }
+    .notice-list { display: grid; gap: .65rem; }
+    .notice-preview { border-inline-start: 3px solid var(--line); padding: .8rem .95rem; }
+    .notice-preview.notice-unread { border-inline-start-color: var(--accent); background: color-mix(in srgb, var(--accent-soft) 24%, var(--surface)); }
+    .notice-heading { align-items: flex-start; }
+    .notice-meta { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .4rem .55rem; color: var(--muted); font-size: .78rem; line-height: 1.35; font-variant-numeric: tabular-nums; }
+    .notice-status { display: inline-flex; align-items: center; gap: .32rem; padding: .15rem .45rem; border-radius: 999px; background: var(--background); font-weight: 600; }
+    .notice-status-unread { color: var(--accent-text); background: var(--accent-soft); }
+    .notice-status-dot { width: .4rem; height: .4rem; border-radius: 50%; background: currentColor; }
+    .notice-message { margin: .4rem 0 .55rem; line-height: 1.45; }
+    .notice-read-button, .notice-read-complete { display: inline-flex; flex: 0 0 1.8rem; align-items: center; justify-content: center; width: 1.8rem; height: 1.8rem; box-sizing: border-box; padding: 0; border-radius: 50%; }
+    .notice-read-complete { color: var(--accent-text); background: var(--accent-soft); }
+    .icon-button { width: 2.35rem; height: 2.35rem; padding: .45rem; border-radius: 50%; }
+    .refresh-icon { width: 1.2rem; height: 1.2rem; }
+    .refresh-icon.refreshing { animation: notification-refresh-spin .85s linear infinite; }
+    @keyframes notification-refresh-spin { to { transform: rotate(360deg); } }
     @media (max-width: 40rem) {
       .rule-heading { grid-template-columns: minmax(0, 1fr); }
+      .notice-heading { align-items: flex-start; }
+      .notice-meta { justify-content: flex-start; }
+      .rule-actions { gap: .4rem; }
+      .action-button { padding: .36rem .5rem; font-size: .82rem; }
     }
   `,
 })
 export class AlertsPanel {
+  private readonly hostElement = inject(ElementRef<HTMLElement>);
   private readonly cityCatalog = inject(CITY_CATALOG);
   protected readonly route = inject(ActivatedRoute);
   protected readonly tab = signal<'rules' | 'subscriptions' | 'notifications'>(
@@ -96,17 +150,27 @@ export class AlertsPanel {
   );
 
   private readonly ruleRevision = signal(0);
+  private readonly ruleActivationOverrides = signal<Record<string, boolean>>({});
   protected readonly rules = remoteContent(this.ruleRevision, () => this.loadRules());
   private readonly subscriptionRevision = signal(0);
+  private readonly subscriptionActivationOverrides = signal<Record<string, boolean>>({});
   protected readonly subscriptions = remoteContent(
     this.subscriptionRevision,
-    () => this.subscriptionsApi.lister(),
+    () => this.subscriptionsApi.lister().pipe(
+      tap(() => this.subscriptionActivationOverrides.set({})),
+    ),
   );
   protected readonly subscriptionChannels = Object.keys(notificationChannels) as NotificationChannel[];
   protected readonly channelLabels = notificationChannels;
   protected readonly ruleCity = signal('');
   protected readonly ruleState = signal('');
-  protected readonly filteredRules = computed(() => (this.rules.state().value ?? []).filter((rule) =>
+  protected readonly displayRules = computed(() =>
+    (this.rules.state().value ?? []).map((rule) => ({
+      ...rule,
+      active: this.ruleActivationOverrides()[rule.id] ?? rule.active,
+    })),
+  );
+  protected readonly filteredRules = computed(() => this.displayRules().filter((rule) =>
     (!this.ruleCity() || String(rule.localisationId) === this.ruleCity()) &&
     (!this.ruleState() || String(rule.active) === this.ruleState()),
   ));
@@ -115,29 +179,40 @@ export class AlertsPanel {
     for (const rule of this.rules.state().value ?? []) unique.set(String(rule.localisationId), rule.cityName);
     return [...unique].map(([id, name]) => ({ id, name }));
   });
+  protected ruleCityLabel(): string {
+    return this.ruleCities().find((city) => city.id === this.ruleCity())?.name ?? 'Toutes les villes';
+  }
 
   private readonly notificationsApi = inject(NotificationsApi);
   private readonly session = inject(SESSION).current;
   private readonly notificationRevision = signal(0);
+  protected readonly notificationSnapshot = signal<{
+    items: NotificationApi[];
+    totalNonLues: number;
+  } | null>(null);
   private readonly notificationRequest = computed(() => {
     const session = this.session();
     return { accountId: session.role === 'visitor' ? null : session.accountId, revision: this.notificationRevision() };
   });
   protected readonly notifications = remoteContent(this.notificationRequest, (request) => {
-    if (!request.accountId) return of({ items: [] as NotificationApi[], totalNonLues: 0 });
-    return forkJoin({
-      items: this.notificationsApi.lister(),
-      compteur: this.notificationsApi.compterNonLues(),
-    }).pipe(map(({ items, compteur }) => ({ items, totalNonLues: compteur.nombre })));
+    const response = !request.accountId
+      ? of({ items: [] as NotificationApi[], totalNonLues: 0 })
+      : forkJoin({
+        items: this.notificationsApi.lister(),
+        compteur: this.notificationsApi.compterNonLues(),
+      }).pipe(map(({ items, compteur }) => ({ items, totalNonLues: compteur.nombre })));
+    return response.pipe(tap((value) => this.notificationSnapshot.set(value)));
   });
   protected readonly write = new FormAction();
   protected readonly subscriptionWrite = new FormAction();
+  protected readonly subscriptionAnnouncement = signal('');
   protected readonly notificationWrite = new FormAction();
+  protected readonly toggleAnnouncement = signal('');
   protected readonly editing = signal<AlertRuleView | null>(null);
   protected readonly editorOpen = signal(false);
   protected readonly noticeRead = signal('');
   protected readonly filteredNotices = computed(() =>
-    (this.notifications.state().value?.items ?? []).filter((notice) =>
+    (this.notificationSnapshot()?.items ?? []).filter((notice) =>
       !this.noticeRead() || String(notice.lue) === this.noticeRead(),
     ),
   );
@@ -158,6 +233,7 @@ export class AlertsPanel {
             cityName: city?.name ?? localRuleCityFixtures.find((item) => Number(item.id) === rule.localisationId)?.name ?? `Ville ${rule.localisationId}`,
           })),
         )))),
+      tap(() => this.ruleActivationOverrides.set({})),
     );
   }
 
@@ -171,18 +247,69 @@ export class AlertsPanel {
     );
   }
 
+  protected abonnementActif(ruleId: string, canal: NotificationChannel): boolean {
+    return this.subscriptionActivationOverrides()[`${ruleId}:${canal}`]
+      ?? this.subscriptionFor(ruleId, canal)?.active
+      ?? false;
+  }
+
   protected changerAbonnement(ruleId: string, canal: NotificationChannel): void {
     this.subscriptionWrite.error.set('');
     this.subscriptionWrite.done.set(false);
-    const current = this.subscriptionFor(ruleId, canal);
-    const operation = this.subscriptionsApi.changerEtat(ruleId, canal, !current);
+    this.subscriptionAnnouncement.set('');
+    const active = !this.abonnementActif(ruleId, canal);
+    const operation = this.subscriptionsApi.changerEtat(
+      ruleId,
+      canal,
+      active,
+    );
     this.subscriptionWrite.run(operation, () => {
-      this.subscriptionRevision.update((value) => value + 1);
+      this.subscriptionActivationOverrides.update((overrides) => ({
+        ...overrides,
+        [`${ruleId}:${canal}`]: active,
+      }));
+      this.subscriptionWrite.done.set(false);
+      this.subscriptionAnnouncement.set(
+        `${this.channelLabels[canal]} ${active ? 'activé' : 'désactivé'}.`,
+      );
     });
   }
 
   protected actualiserNotifications(): void {
     this.notificationRevision.update((value) => value + 1);
+  }
+
+  protected chooseRuleCity(value: string, event: MouseEvent): void {
+    this.ruleCity.set(value);
+    this.closeFilterDropdown(event);
+  }
+
+  protected chooseRuleState(value: string, event: MouseEvent): void {
+    this.ruleState.set(value);
+    this.closeFilterDropdown(event);
+  }
+
+  protected chooseNoticeRead(value: string, event: MouseEvent): void {
+    this.noticeRead.set(value);
+    this.closeFilterDropdown(event);
+  }
+
+  private closeFilterDropdown(event: MouseEvent): void {
+    (event.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');
+  }
+
+  @HostListener('document:click', ['$event'])
+  protected closeOtherFilterDropdowns(event: MouseEvent): void {
+    const target = event.target;
+    const current = target instanceof Element
+      ? target.closest('.filter-dropdown')
+      : null;
+
+    const root = this.hostElement.nativeElement as HTMLElement;
+    root.querySelectorAll('.filter-dropdown[open]')
+      .forEach((dropdown) => {
+        if (dropdown !== current) dropdown.removeAttribute('open');
+      });
   }
 
   protected searchCity(value: string): void {
@@ -269,7 +396,18 @@ export class AlertsPanel {
   }
 
   protected toggle(rule: AlertRuleView): void {
-    this.write.run(this.rulesApi.changerActivation(rule.id, !rule.active), () => this.refreshRules());
+    const active = !rule.active;
+    this.toggleAnnouncement.set('');
+    this.write.run(this.rulesApi.changerActivation(rule.id, active), () => {
+      this.ruleActivationOverrides.update((overrides) => ({
+        ...overrides,
+        [rule.id]: active,
+      }));
+      // Activation updates the visible row in place; avoid the generic save banner
+      // and full-list reload that previously caused the page to jump.
+      this.write.done.set(false);
+      this.toggleAnnouncement.set(active ? 'Règle activée.' : 'Règle désactivée.');
+    });
   }
 
   protected deleteRule(rule: AlertRuleView): void {
@@ -319,14 +457,23 @@ export class AlertsPanel {
   }
 
   protected marquerNotificationCommeLue(id: string): void {
+    const before = this.notificationSnapshot();
+    const notice = before?.items.find((item) => item.id === id);
+    if (!before || !notice || notice.lue) return;
+
+    // Mise à jour immédiate de l’interface; on revient à l’état précédent si l’API échoue.
+    this.notificationSnapshot.set({
+      items: before.items.map((item) => item.id === id ? { ...item, lue: true } : item),
+      totalNonLues: Math.max(0, before.totalNonLues - 1),
+    });
     this.notificationWrite.run(
       this.notificationsApi.marquerCommeLue(id).pipe(catchError((error: unknown) => {
+        this.notificationSnapshot.set(before);
         const message = error instanceof HttpErrorResponse
           ? toApiError(error).message
           : 'Impossible de marquer cette notification comme lue.';
         return throwError(() => new Error(message));
       })),
-      () => this.actualiserNotifications(),
     );
   }
 

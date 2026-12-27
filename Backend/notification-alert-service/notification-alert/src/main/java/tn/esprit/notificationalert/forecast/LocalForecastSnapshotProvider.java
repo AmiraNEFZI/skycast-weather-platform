@@ -119,6 +119,7 @@ public class LocalForecastSnapshotProvider implements ForecastSnapshotProvider {
         return new ForecastSnapshot(
                 identifiant,
                 villeId,
+                event.cityName(),
                 actualiseLe,
                 fuseau,
                 heures);

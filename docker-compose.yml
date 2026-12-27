@@ -133,6 +133,16 @@ services:
       timeout: 5s
       retries: 12
 
+  mailpit:                 # capture des courriels d'alerte MS5 (profil ms5)
+    profiles: ["ms5"]
+    image: axllent/mailpit:v1.21
+    container_name: skycast-mailpit
+    ports:
+      - "1025:1025"        # SMTP pour MS5 lance hors Docker
+      - "8025:8025"        # interface web de consultation
+    environment:
+      MP_MAX_MESSAGES: 500
+
   influxdb:                # base de MS6 (profil ms6)
     profiles: ["ms6"]
     image: influxdb:2.7-alpine
@@ -399,6 +409,8 @@ services:
       ms3-forecast:        # attend MS3 seulement quand le profil ms3 est active
         condition: service_healthy
         required: false
+      mailpit:             # capture SMTP locale pour MAIL_ENABLED=true
+        condition: service_started
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx256m"
       SERVER_PORT: "8095"
@@ -416,6 +428,15 @@ services:
       EUREKA_URL: http://eureka-server:8761/eureka/
       KEYCLOAK_ISSUER_URI: http://localhost:${KEYCLOAK_HTTP_PORT:-8080}/realms/SkyCast
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/SkyCast/protocol/openid-connect/certs
+      # Courriels d'alerte via Mailpit par defaut dans la stack ; surcharger dans .env pour SendGrid.
+      MAIL_ENABLED: ${MAIL_ENABLED:-true}
+      MAIL_HOST: ${MAIL_HOST:-mailpit}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_FROM: ${MAIL_FROM:-no-reply@skycast.local}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-false}
+      MAIL_SMTP_STARTTLS: ${MAIL_SMTP_STARTTLS:-false}
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8095/actuator/health"]
       interval: 10s
