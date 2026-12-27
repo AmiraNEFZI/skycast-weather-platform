@@ -87,6 +87,23 @@ services:
       timeout: 10s
       retries: 12
 
+  postgres-ms5:
+    image: postgres:16-alpine
+    container_name: skycast-ms5-postgres
+    ports:
+      - "5436:5432"
+    environment:
+      POSTGRES_DB: notifications_db
+      POSTGRES_USER: ${MS5_DB_USERNAME:?Set MS5_DB_USERNAME in .env}
+      POSTGRES_PASSWORD: ${MS5_DB_PASSWORD:?Set MS5_DB_PASSWORD in .env}
+    volumes:
+      - ms5-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d notifications_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
   keycloak:
     build:
       context: .
@@ -249,6 +266,40 @@ services:
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://localhost:${KEYCLOAK_HTTP_PORT:-8080}/realms/SkyCast
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/SkyCast/protocol/openid-connect/certs
 
+  # ---------- MS5 : Notifications et alertes (Aziz) ----------
+  ms5-notifications:
+    build:
+      context: ./Backend/notification-alert-service/notification-alert
+      dockerfile: Dockerfile
+    image: ${DOCKERHUB_USER:-local}/skycast-ms5-notifications:local
+    container_name: skycast-ms5
+    ports:
+      - "8095:8095"
+    depends_on:
+      postgres-ms5:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    environment:
+      SERVER_PORT: "8095"
+      SPRING_PROFILES_ACTIVE: local
+      DB_URL: jdbc:postgresql://postgres-ms5:5432/notifications_db
+      DB_USERNAME: ${MS5_DB_USERNAME}
+      DB_PASSWORD: ${MS5_DB_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USERNAME: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS}
+      RABBITMQ_VHOST: /
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      KEYCLOAK_ISSUER_URI: http://localhost:${KEYCLOAK_HTTP_PORT:-8080}/realms/SkyCast
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/SkyCast/protocol/openid-connect/certs
+    restart: on-failure
+
   # ---------- Passerelle + site web (communs aux 2 phases) ----------
   api-gateway:
     build:
@@ -289,6 +340,7 @@ services:
 
 volumes:
   postgres-data:
+  ms5-postgres-data:
   mysql-data:
   mongo-data:
   keycloak-data:
