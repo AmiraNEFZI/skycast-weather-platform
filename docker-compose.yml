@@ -13,11 +13,14 @@
 #   MS3 (previsions meteo) :
 #       docker compose --profile ms3 up -d --build
 #
-# Tout lancer en meme temps (MS1 + MS2 + MS3 + MS4 + MS5) :
-#       docker compose --profile amira --profile yassmin --profile ms3 --profile ms5 up -d --build
+#   MS6 (qualite de l'air et UV) :
+#       docker compose --profile ms6 up -d --build
+#
+# Tout lancer en meme temps (MS1 + MS2 + MS3 + MS4 + MS5 + MS6) :
+#       docker compose --profile amira --profile yassmin --profile ms3 --profile ms5 --profile ms6 up -d --build
 #
 # Avant le premier lancement : copier .env.example en .env et remplir les mots de passe,
-# y compris MS5_DB_USERNAME et MS5_DB_PASSWORD pour le profil ms5.
+# y compris MS5_DB_USERNAME/MS5_DB_PASSWORD (profil ms5) et INFLUXDB_TOKEN/INFLUXDB_ADMIN_PASSWORD (profil ms6).
 # Les images sont nommees <compte Docker Hub>/skycast-...:1.0
 name: skycast
 
@@ -129,6 +132,29 @@ services:
       interval: 5s
       timeout: 5s
       retries: 12
+
+  influxdb:                # base de MS6 (profil ms6)
+    profiles: ["ms6"]
+    image: influxdb:2.7-alpine
+    container_name: skycast-influxdb
+    ports:
+      - "8088:8086"      # 8088 en local pour le dev MS6 ; 8086 est le port interne InfluxDB
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: ${INFLUXDB_ADMIN_USERNAME:-skycast}
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUXDB_ADMIN_PASSWORD:?Copier .env.example en .env puis remplir}
+      DOCKER_INFLUXDB_INIT_ORG: ${INFLUXDB_ORG:-skycast}
+      DOCKER_INFLUXDB_INIT_BUCKET: ${INFLUXDB_BUCKET:-air_quality_uv}
+      DOCKER_INFLUXDB_INIT_RETENTION: 30d
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUXDB_TOKEN:?Copier .env.example en .env puis remplir}
+    volumes:
+      - influxdb-data:/var/lib/influxdb2
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
 
   rabbitmq-policies:
     # Installe les politiques DLQ/retention MS5 sur le broker (profil ms5).
@@ -398,6 +424,56 @@ services:
       start_period: 240s
     restart: on-failure
 
+  # ---------- MS6 : Qualite de l'air et UV (Yassine, profil ms6) ----------
+  ms6-air-quality:
+    profiles: ["ms6"]
+    build:
+      context: ./Backend/air-quality-uv-service
+      dockerfile: Dockerfile
+    image: ${DOCKERHUB_USER:-local}/skycast-ms6-air-quality:local
+    container_name: skycast-ms6
+    ports:
+      - "8086:8086"
+    depends_on:
+      influxdb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      ms1-location:        # MS6 lit les coordonnees des villes via MS1
+        condition: service_healthy
+      ms5-notifications:   # attend MS5 (et sa queue air-quality) seulement si le profil ms5 est actif
+        condition: service_healthy
+        required: false
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx256m"
+      SERVER_PORT: "8086"
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      EUREKA_CLIENT_REGISTRY_FETCH_INTERVAL_SECONDS: "5"
+      INFLUXDB_URL: http://influxdb:8086
+      INFLUXDB_TOKEN: ${INFLUXDB_TOKEN:?Copier .env.example en .env puis remplir}
+      INFLUXDB_ORG: ${INFLUXDB_ORG:-skycast}
+      INFLUXDB_BUCKET: ${INFLUXDB_BUCKET:-air_quality_uv}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USERNAME: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS}
+      KEYCLOAK_ISSUER_URI: http://localhost:${KEYCLOAK_HTTP_PORT:-8080}/realms/SkyCast
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/SkyCast/protocol/openid-connect/certs
+      AIR_QUALITY_SCHEDULER_ENABLED: ${MS6_SCHEDULER_ENABLED:-true}
+      AIR_QUALITY_SCHEDULER_CRON: "${MS6_SCHEDULER_CRON:-0 5 * * * *}"
+      AIR_QUALITY_SCHEDULER_CITY_IDS: ${MS6_SCHEDULER_CITY_IDS:-1}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8086/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 240s
+    restart: on-failure
+
   # ---------- Passerelle + site web (communs a toutes les phases) ----------
   api-gateway:
     build:
@@ -439,6 +515,7 @@ services:
 volumes:
   postgres-data:
   ms5-postgres-data:
+  influxdb-data:
   mysql-data:
   mongo-data:
   ms3-mongo-data:

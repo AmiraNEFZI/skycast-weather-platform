@@ -27,12 +27,17 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .pathMatchers("/eureka/**", "/actuator/health/**").permitAll()
                         // OpenAPI docs
-                        .pathMatchers(HttpMethod.GET, "/forecast-service/v3/api-docs", "/notifications/v3/api-docs").permitAll()
+                        .pathMatchers(HttpMethod.GET, "/forecast-service/v3/api-docs", "/notifications/v3/api-docs", "/air-quality/v3/api-docs").permitAll()
                         // Public reads - no token needed
                         .pathMatchers(HttpMethod.GET, "/api/forecasts/horaires/**").permitAll()
                         .pathMatchers(HttpMethod.GET, "/api/forecasts/quotidiennes/**").permitAll()
                         .pathMatchers(HttpMethod.GET, "/api/forecasts/actuelle/**").permitAll()
                         .pathMatchers(HttpMethod.GET, "/api/irrigation/cultures", "/api/irrigation/cultures/**").permitAll()
+                        // MS6 : consultation publique air et UV ; les ecritures restent protegees (ADMIN cote MS6)
+                        .pathMatchers(HttpMethod.GET,
+                                "/api/air-quality/current/**",
+                                "/api/air-quality/history/**",
+                                "/api/air-quality/average/**").permitAll()
                         // MS1 : lecture publique des villes, sauf les restrictions (token obligatoire)
                         .pathMatchers(HttpMethod.GET, "/cities/*/restrictions").authenticated()
                         // MS1 public catalogue reads (admin routes still require a valid Bearer token;
