@@ -1,6 +1,6 @@
 # SkyCast - Docker Compose
 
-Tout tourne dans des conteneurs : MS1, MS2, MS4, MS5, PostgreSQL (MS1), MySQL (MS2), MongoDB (MS4), PostgreSQL (MS5), RabbitMQ, Keycloak, Eureka, Gateway et Frontend.
+Tout tourne dans des conteneurs : MS1, MS2, MS3, MS4, MS5, PostgreSQL (MS1), MySQL (MS2), MongoDB (MS4), MongoDB dedie (MS3), PostgreSQL (MS5), RabbitMQ, Keycloak, Eureka, Gateway et Frontend.
 
 ## 1. Preparation
 
@@ -60,32 +60,42 @@ Tester MS1 + MS4 (favoris, preferences, Gateway, Feign MS4 -> MS1, RabbitMQ `loc
 bash docker/tester-ms4.sh
 ```
 
-## 4. Phase 3 : MS5 (notifications et alertes)
+## 4. MS3 : previsions meteo (profil ms3)
+
+Le profil `ms3` lance `mongodb-ms3` (port hote `27019`) et `ms3-forecast` (port `8033`). MS3 appelle MS1 via Eureka, stocke les previsions dans sa base MongoDB dediee et publie `previsions.actualisees` sur `skycast.events`.
+
+```bash
+docker compose --profile ms3 up -d --build
+```
+
+Options utiles dans `.env` : `MS3_AUTO_SYNC=true` (synchronisation Open-Meteo au demarrage) et `MS3_SCHEDULER_ENABLED=true` (synchronisation periodique).
+
+## 5. Phase 3 : MS5 (notifications et alertes)
 
 Le profil `ms5` lance `postgres-ms5`, `ms5-notifications` et le conteneur d'initialisation `rabbitmq-policies` qui installe automatiquement les politiques DLQ/retention RabbitMQ de MS5.
 
 ```bash
-docker compose --profile ms5 up -d --build
+docker compose --profile ms5 --profile ms3 up -d --build
 ```
 
-Comportement par defaut du profil : `SPRING_PROFILES_ACTIVE=local,forecast-rest`. Le mode `forecast-rest` attend le MS3 `forecast-service` (non present dans le depot actuel) pour traiter `previsions.actualisees`. Pour tester le consommateur de previsions avec la fixture synthetique de la ville 1 :
+Comportement par defaut du profil : `SPRING_PROFILES_ACTIVE=local,forecast-rest`. Le mode `forecast-rest` lit les previsions horaires du MS3 `forecast-service` via Eureka (`/api/forecasts/horaires/{villeId}`) lorsqu'il recoit `previsions.actualisees`. Quand les deux profils sont actifs, MS5 attend que MS3 soit sain avant de demarrer. Pour tester le consommateur de previsions avec la fixture synthetique de la ville 1, sans MS3 :
 
 ```bash
 MS5_SPRING_PROFILES_ACTIVE=local,forecast-fixtures docker compose --profile ms5 up -d --build
 ```
 
-A noter : les producteurs `previsions.actualisees` (MS3) et `air-quality.updated` (MS6) ne sont pas encore implementes dans le depot. Les alertes meteo correspondantes necessitent un evenement publie manuellement ou l'ajout de ces producteurs ; `favorite.added` et les evenements `irrigation.*` sont deja produits par MS4/MS2.
+A noter : `previsions.actualisees` est produit par MS3 et `favorite.added` / les evenements `irrigation.*` par MS4/MS2. Le producteur `air-quality.updated` (MS6) n'existe pas encore : les alertes AQI/UV necessitent un evenement publie manuellement.
 
-## 5. Tout lancer en meme temps
+## 6. Tout lancer en meme temps
 
 ```bash
-docker compose --profile amira --profile yassmin --profile ms5 up -d --build
+docker compose --profile amira --profile yassmin --profile ms3 --profile ms5 up -d --build
 ```
 
-Les volumes (`postgres-data`, `mysql-data`, `mongo-data`, `ms5-postgres-data`, `keycloak-data`) sont conserves entre les phases. Pour repartir de zero :
+Les volumes (`postgres-data`, `mysql-data`, `mongo-data`, `ms3-mongo-data`, `ms5-postgres-data`, `keycloak-data`) sont conserves entre les phases. Pour repartir de zero :
 
 ```bash
-docker compose --profile amira --profile yassmin --profile ms5 down -v
+docker compose --profile amira --profile yassmin --profile ms3 --profile ms5 down -v
 ```
 
 ## URLs utiles
@@ -97,6 +107,7 @@ docker compose --profile amira --profile yassmin --profile ms5 down -v
 | Gateway | http://localhost:8085 |
 | MS1 | http://localhost:8081 |
 | MS2 | http://localhost:9082 |
+| MS3 | http://localhost:8033 |
 | MS4 | http://localhost:8084/api |
 | MS5 | http://localhost:8095 |
 | Eureka | http://localhost:8761 |

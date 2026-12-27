@@ -16,7 +16,9 @@ import tn.esprit.notificationalert.event.PrevisionsActualiseesEvent;
 
 import java.net.URI;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 
 @Component
@@ -49,9 +51,11 @@ public class RestForecastSnapshotProvider implements ForecastSnapshotProvider {
 
         long villeId = Long.parseLong(event.villeId());
 
-        Instant actualiseLe = event.synchroniseLe()
-                .atZone(fuseau)
-                .toInstant();
+        Instant actualiseLe = event.synchroniseLe();
+        // MS3 horodate modifieLe en UTC ; le fuseau configure sert aux heures
+        // locales des previsions (ville tunisienne : Africa/Tunis).
+        LocalDateTime synchroniseLeUtc =
+                LocalDateTime.ofInstant(actualiseLe, ZoneOffset.UTC);
 
         String identifiant =
                 "previsions:" + villeId + ":" + actualiseLe;
@@ -136,7 +140,7 @@ public class RestForecastSnapshotProvider implements ForecastSnapshotProvider {
 
             if (heure.modifieLe() != null
                     && heure.modifieLe()
-                    .isAfter(event.synchroniseLe())) {
+                    .isAfter(synchroniseLeUtc)) {
 
                 throw new ForecastAccessException(
                         "Prévisions plus récentes que l'événement reçu : "

@@ -1,16 +1,23 @@
 import { inject, InjectionToken } from '@angular/core';
-import { forkJoin, map, Observable, of, timer } from 'rxjs';
+import { forkJoin, map, Observable, of, timer, catchError, switchMap } from 'rxjs';
 import { DEMO_NOW } from '../../../core/config/demo-clock';
 import { DEMO_CONFIG } from '../../../core/config/demo-config';
 import { CITY_CATALOG } from '../../locations/data/city-catalog';
 import { CityId } from '../../locations/location';
 import { ReviewEdits } from './review-edits';
 import { WeatherManaged } from './weather-managed';
+import { OpenMeteoApi } from './openmeteo-api';
+import { ForecastApi, ConditionMeteo } from '../../forecasts/data/forecast-api';
 
 const conditions = {
-  ENSOLEILLE: { label: 'Ensoleillé', icon: '☀' },
+  ENSOLEILLE: { label: 'Ensoleille', icon: '☀' },
+  PARTIELLEMENT_NUAGEUX: { label: 'Partiellement nuageux', icon: '🌤' },
   NUAGEUX: { label: 'Nuageux', icon: '☁' },
+  BROUILLARD: { label: 'Brouillard', icon: '🌫' },
+  BRUINE: { label: 'Bruine', icon: '🌦' },
   PLUIE: { label: 'Pluie', icon: '☂' },
+  NEIGE: { label: 'Neige', icon: '❄' },
+  ORAGE: { label: 'Orage', icon: '⛈' },
 };
 export type Condition = keyof typeof conditions;
 export { conditions };
@@ -83,14 +90,14 @@ const currentWeather: Partial<Record<CityId, Pick<ObservationDto, 'temperature' 
 };
 
 const tunisReviews = [
-  { auteur: 'Amel', note: 4, commentaire: 'Le vent s’est levé en fin de matinée.' },
-  { auteur: 'Karim', note: 5, commentaire: 'Les éclaircies sont arrivées à temps pour ma sortie.', reponse: 'Merci pour ce retour depuis Tunis.' },
-  { auteur: 'Nour', note: 3, commentaire: 'Un peu plus frais près du lac en matinée.' },
-  { auteur: 'Sami', note: 4, commentaire: 'Le ciel était dégagé dans le centre.' },
-  { auteur: 'Inès', note: 5, commentaire: 'Les températures correspondaient à mon relevé.' },
+  { auteur: 'Amel', note: 4, commentaire: 'Le vent s\'est leve en fin de matinee.' },
+  { auteur: 'Karim', note: 5, commentaire: 'Les eclaircies sont arrivees a temps pour ma sortie.', reponse: 'Merci pour ce retour depuis Tunis.' },
+  { auteur: 'Nour', note: 3, commentaire: 'Un peu plus frais pres du lac en matinee.' },
+  { auteur: 'Sami', note: 4, commentaire: 'Le ciel etait degagee dans le centre.' },
+  { auteur: 'Ines', note: 5, commentaire: 'Les temperatures correspondaient a mon releve.' },
 ];
 
-export const WEATHER = new InjectionToken<WeatherPort>('Données météo et avis', {
+export const WEATHER = new InjectionToken<WeatherPort>('Donnees meteo et avis', {
   providedIn: 'root',
   factory: () => {
     const delay = inject(DEMO_CONFIG).responseDelayMs;
@@ -98,6 +105,16 @@ export const WEATHER = new InjectionToken<WeatherPort>('Données météo et avis
     const catalogue = inject(CITY_CATALOG);
     const edits = inject(ReviewEdits);
     const managed = inject(WeatherManaged);
+    const forecastApi = inject(ForecastApi);
+
+    const mapCondition = (conditionMeteo: string): Condition => {
+      const condition = conditionMeteo as ConditionMeteo;
+      if (condition in conditions) {
+        return condition as Condition;
+      }
+      return 'ENSOLEILLE'; // Default fallback
+    };
+
     const lastObservation = (id: CityId): ObservationDto | null => {
       const data = currentWeather[id];
       if (!data) return null;
@@ -105,13 +122,30 @@ export const WEATHER = new InjectionToken<WeatherPort>('Données météo et avis
       return { ...data, locationId: id, observedAt: new Date(now - (stale ? 6 : 0.25) * 3_600_000).toISOString(), stale };
     };
     return {
-      current: (id) => timer(id === '1' ? delay : delay / 2).pipe(map(() => {
-        const dto = lastObservation(id);
-        return dto && {
-          cityId: dto.locationId, temperatureC: dto.temperature, humidityPercent: dto.humidity,
-          windKmh: dto.windSpeed, condition: dto.condition, observedAt: dto.observedAt, stale: dto.stale,
-        };
-      })),
+      current: (id) => forecastApi.getCurrentWeather(id).pipe(
+        map((dto) => ({
+          cityId: dto.villeId,
+          temperatureC: dto.temperature ?? 0,
+          humidityPercent: dto.relativeHumidity,
+          windKmh: dto.windSpeed,
+          condition: mapCondition(dto.condition),
+          observedAt: dto.observationTime,
+          stale: false,
+        })),
+        catchError(() => {
+          // Fallback to demo data if API fails
+          const demoDto = lastObservation(id);
+          return demoDto ? of({
+            cityId: demoDto.locationId,
+            temperatureC: demoDto.temperature,
+            humidityPercent: demoDto.humidity,
+            windKmh: demoDto.windSpeed,
+            condition: demoDto.condition,
+            observedAt: demoDto.observedAt,
+            stale: demoDto.stale,
+          }) : of(null);
+        }),
+      ),
       showcase: () => {
         const entries = managed.showcase.rows();
         if (!entries.length) return of([]);
@@ -124,7 +158,7 @@ export const WEATHER = new InjectionToken<WeatherPort>('Données météo et avis
       },
       feedback: (id, page, size, sort) => timer(delay / 2).pipe(map(() => {
         const seed = id === '1' ? tunisReviews : id === '5'
-          ? [{ auteur: 'Camille', note: 4, commentaire: 'Les averses ont commencé en début d’après-midi.' }]
+          ? [{ auteur: 'Camille', note: 4, commentaire: 'Les averses ont commence en debut d\'apres-midi.' }]
           : [];
         const rows: FeedbackDto[] = seed.map((entry, index) => ({
           ...entry, id: `${id}-${index + 1}`, date: new Date(now - (index + 1) * 3_600_000).toISOString(),

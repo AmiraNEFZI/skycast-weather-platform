@@ -16,7 +16,7 @@ import { conditions, WEATHER } from './data/weather';
         <span class="muted">{{ city().name }}, {{ city().country }}</span>
       </div>
       @let state = weather.state();
-      <app-content-state [status]="state.status" emptyMessage="Aucun relevé météo disponible."
+      <app-content-state [status]="state.status" [loadingMessage]="'Chargement de la météo…'" emptyMessage="Aucun relevé météo disponible."
         errorMessage="La météo actuelle est indisponible." (retry)="weather.retry()">
         @if (state.value; as value) {
           <div class="weather-value">

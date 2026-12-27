@@ -10,8 +10,11 @@
 #   Phase 3 (MS5 : notifications et alertes) :
 #       docker compose --profile ms5 up -d --build
 #
-# Tout lancer en meme temps (MS1 + MS2 + MS4 + MS5) :
-#       docker compose --profile amira --profile yassmin --profile ms5 up -d --build
+#   MS3 (previsions meteo) :
+#       docker compose --profile ms3 up -d --build
+#
+# Tout lancer en meme temps (MS1 + MS2 + MS3 + MS4 + MS5) :
+#       docker compose --profile amira --profile yassmin --profile ms3 --profile ms5 up -d --build
 #
 # Avant le premier lancement : copier .env.example en .env et remplir les mots de passe,
 # y compris MS5_DB_USERNAME et MS5_DB_PASSWORD pour le profil ms5.
@@ -69,6 +72,24 @@ services:
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Copier .env.example en .env puis remplir}
     volumes:
       - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  mongodb-ms3:            # base de MS3 (profil ms3)
+    profiles: ["ms3"]
+    image: mongo:7
+    container_name: skycast-ms3-mongodb
+    command: ["--wiredTigerCacheSizeGB", "0.25"]
+    ports:
+      - "27019:27017"      # dedie a MS3 pour ne pas partager la base de MS4
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?Copier .env.example en .env puis remplir}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Copier .env.example en .env puis remplir}
+    volumes:
+      - ms3-mongo-data:/data/db
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
       interval: 10s
@@ -208,6 +229,47 @@ services:
       retries: 10
       start_period: 240s
 
+  # ---------- MS3 : Previsions meteo (Ilef, profil ms3) ----------
+  ms3-forecast:
+    profiles: ["ms3"]
+    build:
+      context: ./Backend/forecast-service
+      dockerfile: ../../docker/spring-service.Dockerfile
+    image: ${DOCKERHUB_USER:-dockeryassm}/skycast-ms3-forecast:1.0
+    container_name: skycast-ms3
+    ports:
+      - "8033:8033"
+    depends_on:
+      mongodb-ms3:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      ms1-location:        # MS3 verifie les villes et recupere leurs coordonnees via MS1
+        condition: service_healthy
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx256m"
+      MONGODB_URI: mongodb://${MONGO_ROOT_USERNAME}:${MONGO_ROOT_PASSWORD}@mongodb-ms3:27017/forecast_db?authSource=admin
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USERNAME: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS}
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      EUREKA_CLIENT_REGISTRY_FETCH_INTERVAL_SECONDS: "5"
+      KEYCLOAK_ISSUER_URI: http://localhost:${KEYCLOAK_HTTP_PORT:-8080}/realms/SkyCast
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/SkyCast/protocol/openid-connect/certs
+      APP_DEMO_DATA_AUTO_SYNC: ${MS3_AUTO_SYNC:-true}
+      APP_SCHEDULER_SYNC_ENABLED: ${MS3_SCHEDULER_ENABLED:-true}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8033/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 240s
+
   # ---------- MS2 : Irrigation (Amira, profil amira) ----------
   ms2-irrigation:
     profiles: ["amira"]
@@ -308,6 +370,9 @@ services:
         condition: service_healthy
       keycloak:
         condition: service_healthy
+      ms3-forecast:        # attend MS3 seulement quand le profil ms3 est active
+        condition: service_healthy
+        required: false
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx256m"
       SERVER_PORT: "8095"
@@ -376,4 +441,5 @@ volumes:
   ms5-postgres-data:
   mysql-data:
   mongo-data:
+  ms3-mongo-data:
   keycloak-data:

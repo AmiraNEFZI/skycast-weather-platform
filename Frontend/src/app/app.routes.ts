@@ -17,6 +17,11 @@ function privateRoute(area: PrivateArea, loadComponent: NonNullable<Route['loadC
 export const routes: Routes = [
   { path: '', pathMatch: 'full', component: Dashboard, title: 'Tableau de bord | SkyCast' },
   {
+    path: 'login',
+    loadComponent: () => import('./features/auth/login-page').then(({ LoginPage }) => LoginPage),
+    title: 'Connexion | SkyCast',
+  },
+  {
     path: 'cartes',
     loadComponent: () => import('./features/locations/pages/maps').then(({ Maps }) => Maps),
     title: 'Cartes | SkyCast',
@@ -44,13 +49,15 @@ export const routes: Routes = [
   privateRoute('favoris', () => import('./features/favorites/favorites-page').then(({ FavoritesPage }) => FavoritesPage)),
   privateRoute('alertes', () => import('./features/alerts/alerts-page').then(({ AlertsPage }) => AlertsPage)),
   {
-    ...privateRoute('administration', () => import('./features/admin/admin-shell').then(({ AdminShell }) => AdminShell)),
+    ...privateRoute('administration', () => import('./features/admin/admin-layout').then(({ AdminLayout }) => AdminLayout)),
     children: [
       { path: '', pathMatch: 'full', redirectTo: ({ queryParams, fragment }) =>
-        inject(Router).createUrlTree(['/administration', 'catalogue'], { queryParams, fragment: fragment ?? undefined }) },
+        inject(Router).createUrlTree(['/administration', 'dashboard'], { queryParams, fragment: fragment ?? undefined }) },
+      { path: 'dashboard', loadComponent: () => import('./features/admin/forecast-dashboard-admin').then(({ ForecastDashboardAdmin }) => ForecastDashboardAdmin) },
       { path: 'catalogue', loadComponent: () => import('./features/admin/catalogue-page').then(({ CataloguePage }) => CataloguePage) },
       { path: 'meteo', loadComponent: () => import('./features/admin/weather-admin-page').then(({ WeatherAdminPage }) => WeatherAdminPage) },
       { path: 'previsions', loadComponent: () => import('./features/admin/forecast-admin-page').then(({ ForecastAdminPage }) => ForecastAdminPage) },
+      { path: 'activites', loadComponent: () => import('./features/admin/activities-admin-page').then(({ ActivitiesAdminPage }) => ActivitiesAdminPage) },
       { path: 'comptes', loadComponent: () => import('./features/admin/accounts-admin-page').then(({ AccountsAdminPage }) => AccountsAdminPage) },
       { path: 'air-et-uv', loadComponent: () => import('./features/admin/air-admin-page').then(({ AirAdminPage }) => AirAdminPage) },
       { path: 'irrigation', loadComponent: () => import('./features/irrigation/irrigation-admin-page').then(({ IrrigationAdminPage }) => IrrigationAdminPage) },

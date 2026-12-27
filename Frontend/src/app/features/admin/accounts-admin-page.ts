@@ -61,7 +61,7 @@ export class AccountsAdminPage {
     const cities = this.cities() ?? [];
     const find = (id: string) => cities.find((city) => city.id === id);
     return {
-      text: (french) => this.t(french),
+      text: (french: string) => this.t(french),
       title: this.t('Favoris par compte'), createLabel: this.t('Ajouter un favori'), editLabel: this.t('Modifier le favori'),
       columns: columns(['account', this.t('Compte')], ['cityName', this.t('Ville')], ['alias', 'Alias'], ['isDefault', this.t('Par défaut')]),
       fields: [
@@ -100,7 +100,7 @@ export class AccountsAdminPage {
     const themes = [{ value: 'light', label: this.t('Ciel Clair') }, { value: 'dark', label: 'Horizon' }];
     const languages = this.translated([{ value: 'fr', label: 'Français' }, { value: 'en', label: 'Anglais' }]);
     return {
-      text: (french) => this.t(french),
+      text: (french: string) => this.t(french),
       title: this.language.text('Préférences · {name}', { name: account.label }), editLabel: this.t('Modifier les préférences'),
       columns: columns(
         ['temperatureLabel', this.t('Température')], ['windLabel', this.t('Vent')],

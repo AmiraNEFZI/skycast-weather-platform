@@ -23,9 +23,9 @@ In Docker Compose, the `ms5` profile sets `SPRING_PROFILES_ACTIVE=local,forecast
 
 Current repository limits:
 
-- `Backend/forecast-service` is still an empty placeholder: it exposes no REST endpoint and publishes no `previsions.actualisees` event.
-- `Backend/air-quality-uv-service` currently has no RabbitMQ publisher for `air-quality.updated`.
-- Therefore `TEMPERATURE`, `PROBABILITE_PLUIE`, `AQI` and `UV` rules require an external producer (or a manually published test event) before they can trigger end to end. `favorite.added` and the `irrigation.*` events are already produced by MS4/MS2.
+- `Backend/forecast-service` (MS3) publishes `previsions.actualisees` after each successful Open-Meteo synchronization and exposes the hourly forecasts read by `forecast-rest`.
+- `Backend/air-quality-uv-service` (MS6) currently has no RabbitMQ publisher for `air-quality.updated`.
+- Therefore `AQI` and `UV` rules require an external producer (or a manually published test event) before they can trigger end to end. `favorite.added`, the `irrigation.*` events and `previsions.actualisees` are already produced by MS4/MS2/MS3.
 
 Location deletion processing, automatic Favorite alert activation and real email delivery are not implemented by this milestone. Deleting a rule removes its subscriptions. Notification updates require Actualiser; no push delivery is implemented.
 
