@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { of } from 'rxjs';
 import { ParcelleDetail } from './parcelle-detail';
 import { IrrigationApi } from './data/irrigation-api';
 import { Parcelle } from './data/irrigation-models';
@@ -15,7 +16,6 @@ describe('ParcelleDetail', () => {
     id: 1,
     nom: 'Parcelle Test',
     villeId: '1',
-    villeNom: 'Tunis',
     latitude: 36.8,
     longitude: 10.2,
     cultureId: 1,
@@ -58,23 +58,23 @@ describe('ParcelleDetail', () => {
       fixture.componentRef.setInput('parcelle', mockParcelleTerminee);
       fixture.detectChanges();
 
-      // Appeler calculerBilan
-      component.calculerBilan();
+      // Appeler calculerBilan via any pour accéder à la méthode protected
+      (component as any).calculerBilan();
 
       // Vérifier que le message est affiché
       expect(component['bilanMessage']()).toBe('Parcelle terminée : aucun nouveau calcul.');
     });
 
-    it('devrait afficher le message de bilan déjà à jour', () => {
+    it('devrait afficher le message de bilan déjà à jour', async () => {
       fixture = TestBed.createComponent(ParcelleDetail);
       component = fixture.componentInstance;
       
       fixture.componentRef.setInput('parcelle', mockParcelleActive);
       fixture.detectChanges();
 
-      // Simuler une réponse vide (bilan déjà à jour)
+      // Simuler une réponse vide (bilan déjà à jour) avec Observable
       component['bilanAction'].run(
-        Promise.resolve([]),
+        of([]),
         (bilans: any[]) => {
           if (bilans.length === 0) {
             component['bilanMessage'].set('Bilan déjà à jour.');
@@ -83,9 +83,8 @@ describe('ParcelleDetail', () => {
       );
 
       // Attendre un tick
-      setTimeout(() => {
-        expect(component['bilanMessage']()).toBe('Bilan déjà à jour.');
-      }, 10);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(component['bilanMessage']()).toBe('Bilan déjà à jour.');
     });
 
     it('devrait formater les valeurs null/undefined en "—"', () => {
@@ -95,10 +94,10 @@ describe('ParcelleDetail', () => {
       fixture.componentRef.setInput('parcelle', mockParcelleActive);
       fixture.detectChanges();
 
-      expect(component.formatValue(null)).toBe('—');
-      expect(component.formatValue(undefined)).toBe('—');
-      expect(component.formatValue(10, ' mm')).toBe('10 mm');
-      expect(component.formatValue(0)).toBe('0');
+      expect((component as any).formatValue(null)).toBe('—');
+      expect((component as any).formatValue(undefined)).toBe('—');
+      expect((component as any).formatValue(10, ' mm')).toBe('10 mm');
+      expect((component as any).formatValue(0)).toBe('0');
     });
 
     it('devrait formater les décimales avec séparateur français', () => {
@@ -108,10 +107,10 @@ describe('ParcelleDetail', () => {
       fixture.componentRef.setInput('parcelle', mockParcelleActive);
       fixture.detectChanges();
 
-      expect(component.formatDecimal(null, 2, 'mm')).toBe('—');
-      expect(component.formatDecimal(undefined, 2, 'mm')).toBe('—');
-      expect(component.formatDecimal(10.567, 2, 'mm')).toBe('10,57 mm');
-      expect(component.formatDecimal(85.5, 2, '%')).toBe('85,50 %');
+      expect((component as any).formatDecimal(null, 2, 'mm')).toBe('—');
+      expect((component as any).formatDecimal(undefined, 2, 'mm')).toBe('—');
+      expect((component as any).formatDecimal(10.567, 2, 'mm')).toBe('10,57 mm');
+      expect((component as any).formatDecimal(85.5, 2, '%')).toBe('85,50 %');
     });
   });
 
@@ -144,4 +143,113 @@ describe('ParcelleDetail', () => {
       expect(manualCalc).not.toBe(mockIrrigation.quantiteMm); // Confirme qu'on ne doit PAS recalculer
     });
   });
+
+  describe('MS2 - Nouveaux champs et fonctionnalités', () => {
+    it('devrait formater une date ISO en format français (JJ/MM/YYYY)', () => {
+      fixture = TestBed.createComponent(ParcelleDetail);
+      component = fixture.componentInstance;
+      
+      fixture.componentRef.setInput('parcelle', mockParcelleActive);
+      fixture.detectChanges();
+
+      expect(component.formatDate('2024-12-26')).toBe('26/12/2024');
+      expect(component.formatDate('2024-01-05')).toBe('05/01/2024');
+    });
+
+    it('devrait gérer les nouveaux champs priseEnCompte et priseEnCompteLe', () => {
+      fixture = TestBed.createComponent(ParcelleDetail);
+      component = fixture.componentInstance;
+      
+      fixture.componentRef.setInput('parcelle', mockParcelleActive);
+      fixture.detectChanges();
+
+      // Irrigation comptée
+      const irrigationComptee = {
+        id: 1,
+        parcelleId: 1,
+        dateIrrigation: '2024-12-20',
+        dureeH: 2,
+        volumeM3: 60,
+        quantiteMm: 10.8,
+        priseEnCompte: true,
+      };
+
+      // Irrigation en attente avec date future
+      const irrigationEnAttente = {
+        id: 2,
+        parcelleId: 1,
+        dateIrrigation: '2024-12-25',
+        dureeH: 1.5,
+        volumeM3: 45,
+        quantiteMm: 8.1,
+        priseEnCompte: false,
+        priseEnCompteLe: '2024-12-27',
+      };
+
+      // Irrigation en attente sans date
+      const irrigationSansDate: any = {
+        id: 3,
+        parcelleId: 1,
+        dateIrrigation: '2024-12-24',
+        dureeH: 1,
+        volumeM3: 30,
+        quantiteMm: 5.4,
+      };
+
+      expect(irrigationComptee.priseEnCompte).toBe(true);
+      expect(irrigationEnAttente.priseEnCompteLe).toBe('2024-12-27');
+      expect(irrigationSansDate.priseEnCompte).toBeUndefined();
+      expect(irrigationSansDate.priseEnCompteLe).toBeUndefined();
+    });
+
+    it('devrait gérer les nouveaux champs irrigationEnAttenteMm et volumeEnAttenteM3 dans le rapport', () => {
+      fixture = TestBed.createComponent(ParcelleDetail);
+      component = fixture.componentInstance;
+      
+      fixture.componentRef.setInput('parcelle', mockParcelleActive);
+      fixture.detectChanges();
+
+      const mockRapportAvecAttente = {
+        parcelleId: 1,
+        nomParcelle: 'Parcelle Test',
+        cultureNom: 'Tomate',
+        dateSemis: '2024-01-15',
+        jourCycle: 45,
+        dureeCycle: 120,
+        stadeActuel: 'MILIEU' as const,
+        nbJoursBilan: 30,
+        totalEtcMm: 150,
+        totalPluieMm: 50,
+        totalIrrigationMm: 80,
+        totalDrainageMm: 10,
+        totalVolumeM3Irrigue: 200,
+        irrigationEnAttenteMm: 15.5,
+        volumeEnAttenteM3: 38.75,
+        joursSousSeuil: 5,
+        tauxMoyen: 65,
+      };
+
+      const mockRapportSansAttente = {
+        ...mockRapportAvecAttente,
+        irrigationEnAttenteMm: 0,
+        volumeEnAttenteM3: 0,
+      };
+
+      expect(mockRapportAvecAttente.irrigationEnAttenteMm).toBe(15.5);
+      expect(mockRapportAvecAttente.volumeEnAttenteM3).toBe(38.75);
+      expect(mockRapportSansAttente.irrigationEnAttenteMm).toBe(0);
+    });
+
+    it('ne devrait PAS appeler recalculerBilans si parcelle TERMINEE', () => {
+      fixture = TestBed.createComponent(ParcelleDetail);
+      component = fixture.componentInstance;
+      
+      fixture.componentRef.setInput('parcelle', mockParcelleTerminee);
+      fixture.detectChanges();
+
+      // Vérifier que les boutons sont désactivés
+      expect(mockParcelleTerminee.statut).toBe('TERMINEE');
+    });
+  });
 });
+

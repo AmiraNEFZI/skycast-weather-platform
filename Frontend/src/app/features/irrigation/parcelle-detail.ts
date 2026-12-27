@@ -56,20 +56,36 @@ import { Modal } from '../../shared/ui/modal';
       <div class="card">
         <div class="heading-row">
           <h3>Bilan hydrique</h3>
-          <button type="button" class="button" 
-            [disabled]="bilanAction.busy() || parcelle().statut === 'TERMINEE'" 
-            [title]="parcelle().statut === 'TERMINEE' ? 'Parcelle terminée : calcul désactivé' : ''"
-            (click)="calculerBilan()">
-            {{ bilanAction.busy() ? 'Calcul…' : 'Calculer / Mettre à jour' }}
-          </button>
+          <div style="display: flex; gap: 0.5rem;">
+            <button type="button" class="button" 
+              [disabled]="bilanAction.busy() || recalculAction.busy() || parcelle().statut === 'TERMINEE'" 
+              [title]="parcelle().statut === 'TERMINEE' ? 'Parcelle terminée : calcul désactivé' : ''"
+              (click)="calculerBilan()">
+              {{ bilanAction.busy() ? 'Calcul…' : 'Calculer / Mettre à jour' }}
+            </button>
+            <button type="button" class="button button-secondary" #recalcBtn
+              [disabled]="bilanAction.busy() || recalculAction.busy() || parcelle().statut === 'TERMINEE'"
+              [title]="parcelle().statut === 'TERMINEE' ? 'Parcelle terminée : recalcul désactivé' : ''"
+              (click)="confirmRecalcul(confirmRecalculModal, recalcBtn)">
+              {{ recalculAction.busy() ? 'Recalcul…' : 'Recalculer tout' }}
+            </button>
+          </div>
         </div>
         
         @if (bilanAction.error()) {
           <p role="alert" class="error-text">{{ bilanAction.error() }}</p>
         }
 
+        @if (recalculAction.error()) {
+          <p role="alert" class="error-text">{{ recalculAction.error() }}</p>
+        }
+
         @if (bilanMessage()) {
           <p role="status" class="info-text">{{ bilanMessage() }}</p>
+        }
+
+        @if (recalculMessage()) {
+          <p role="status" class="info-text">{{ recalculMessage() }}</p>
         }
 
         @if (dernierBilan()) {
@@ -188,6 +204,7 @@ import { Modal } from '../../shared/ui/modal';
                   <th>Durée (h)</th>
                   <th>Volume (m³)</th>
                   <th>Quantité efficace (mm)</th>
+                  <th>Statut</th>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -198,6 +215,15 @@ import { Modal } from '../../shared/ui/modal';
                     <td>{{ irrigation.dureeH }}</td>
                     <td>{{ irrigation.volumeM3 }}</td>
                     <td>{{ irrigation.quantiteMm.toFixed(1) }}</td>
+                    <td>
+                      @if (irrigation.priseEnCompte) {
+                        <span class="badge badge-success">Comptée dans le bilan</span>
+                      } @else if (irrigation.priseEnCompteLe) {
+                        <span class="muted">Sera comptée le {{ formatDate(irrigation.priseEnCompteLe) }}</span>
+                      } @else {
+                        <span class="muted">En attente</span>
+                      }
+                    </td>
                     <td>
                       <div class="form-buttons">
                         <button type="button" class="button button-secondary" #editBtn
@@ -240,9 +266,16 @@ import { Modal } from '../../shared/ui/modal';
               <p><strong>{{ formatDecimal(rapport()!.totalPluieMm, 2, 'mm') }}</strong></p>
             </div>
             <div>
-              <p class="muted">Total Irrigation</p>
+              <p class="muted">Irrigation comptée</p>
               <p><strong>{{ formatDecimal(rapport()!.totalIrrigationMm, 2, 'mm') }}</strong></p>
             </div>
+            @if (rapport()!.irrigationEnAttenteMm && rapport()!.irrigationEnAttenteMm! > 0) {
+              <div>
+                <p class="muted">Irrigation en attente</p>
+                <p><strong>{{ formatDecimal(rapport()!.irrigationEnAttenteMm!, 2, 'mm') }}</strong></p>
+                <p class="muted" style="font-size: 0.8rem;">Prise en compte dans le bilan de demain</p>
+              </div>
+            }
             <div>
               <p class="muted">Total Volume irrigué</p>
               <p><strong>{{ formatDecimal(rapport()!.totalVolumeM3Irrigue, 2, 'm³') }}</strong></p>
@@ -325,6 +358,28 @@ import { Modal } from '../../shared/ui/modal';
         </button>
       }
     </app-modal>
+
+    <!-- Modal confirmation recalcul -->
+    <app-modal #confirmRecalculModal label="Confirmer le recalcul" closeLabel="Annuler">
+      <p><strong>Recalculer tous les bilans de cette parcelle ?</strong></p>
+      <p class="muted" style="margin-top: 0.5rem;">
+        Cette opération va recalculer l'ensemble des bilans hydriques depuis le semis. 
+        Les irrigations déclarées seront réintégrées dans les bilans correspondants.
+      </p>
+      @if (recalculAction.error()) {
+        <p role="alert" class="error-text">{{ recalculAction.error() }}</p>
+      }
+      <div class="form-buttons" style="margin-top: 1rem;">
+        <button type="button" class="button" [disabled]="recalculAction.busy()"
+          (click)="recalculerBilans(confirmRecalculModal)">
+          {{ recalculAction.busy() ? 'Recalcul en cours…' : 'Confirmer le recalcul' }}
+        </button>
+        <button type="button" class="button button-secondary" (click)="confirmRecalculModal.close()"
+          [disabled]="recalculAction.busy()">
+          Annuler
+        </button>
+      </div>
+    </app-modal>
   `,
   styles: `
     table {
@@ -373,6 +428,7 @@ export class ParcelleDetail implements OnInit {
   protected readonly decisionAction = new FormAction();
   protected readonly rapportAction = new FormAction();
   protected readonly irrigationAction = new FormAction();
+  protected readonly recalculAction = new FormAction();
   
   protected readonly today = new Date().toISOString().split('T')[0];
   protected readonly dernierBilan = signal<Bilan | null>(null);
@@ -380,6 +436,7 @@ export class ParcelleDetail implements OnInit {
   protected readonly rapport = signal<RapportCampagne | null>(null);
   protected readonly restrictions = signal<Restriction[]>([]);
   protected readonly bilanMessage = signal<string>('');
+  protected readonly recalculMessage = signal<string>('');
   
   protected readonly irrigationToEdit = signal<Irrigation | null>(null);
   protected readonly irrigationToDelete = signal<Irrigation | null>(null);
@@ -618,5 +675,48 @@ export class ParcelleDetail implements OnInit {
       maximumFractionDigits: decimals,
     });
     return unit ? `${formatted} ${unit}` : formatted;
+  }
+
+  // Public pour les tests
+  public formatDate(dateStr: string): string {
+    // Format date YYYY-MM-DD en format français JJ/MM/YYYY
+    const date = new Date(dateStr);
+    return date.toLocaleDateString('fr-FR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric'
+    });
+  }
+
+  protected confirmRecalcul(modal: Modal, trigger: HTMLElement): void {
+    this.recalculAction.error.set('');
+    this.recalculMessage.set('');
+    modal.show(trigger);
+  }
+
+  protected recalculerBilans(modal: Modal): void {
+    this.recalculAction.run(
+      this.api.recalculerBilans(this.parcelle().id),
+      (result) => {
+        modal.close();
+        this.recalculMessage.set(`${result.nbBilansRecalcules} bilan(s) recalculé(s).`);
+        
+        // Recharger le dernier bilan
+        this.api.getDernierBilan(this.parcelle().id).subscribe({
+          next: (bilan) => this.dernierBilan.set(bilan),
+          error: () => this.dernierBilan.set(null),
+        });
+
+        // Recharger le rapport si déjà chargé
+        if (this.rapport()) {
+          this.chargerRapport();
+        }
+
+        // Recharger la liste des irrigations pour mettre à jour le statut
+        this.refreshTrigger.update(v => v + 1);
+        
+        this.changed.emit();
+      }
+    );
   }
 }

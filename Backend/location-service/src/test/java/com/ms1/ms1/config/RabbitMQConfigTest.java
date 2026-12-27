@@ -35,6 +35,27 @@ class RabbitMQConfigTest {
     }
 
     @Test
+    void ownsDurableQueuesForMs5AlertLifecycleEvents() {
+        TopicExchange exchange = config.skycastExchange();
+
+        Queue issued = config.locationAlertIssuedQueue();
+        Binding issuedBinding = config.locationAlertIssuedBinding(issued, exchange);
+        assertThat(issued.getName()).isEqualTo("location.alerts.issued");
+        assertThat(issued.isDurable()).isTrue();
+        assertThat(issuedBinding.getExchange()).isEqualTo("skycast.events");
+        assertThat(issuedBinding.getDestination()).isEqualTo("location.alerts.issued");
+        assertThat(issuedBinding.getRoutingKey()).isEqualTo("alert.issued");
+
+        Queue cancelled = config.locationAlertCancelledQueue();
+        Binding cancelledBinding = config.locationAlertCancelledBinding(cancelled, exchange);
+        assertThat(cancelled.getName()).isEqualTo("location.alerts.cancelled");
+        assertThat(cancelled.isDurable()).isTrue();
+        assertThat(cancelledBinding.getExchange()).isEqualTo("skycast.events");
+        assertThat(cancelledBinding.getDestination()).isEqualTo("location.alerts.cancelled");
+        assertThat(cancelledBinding.getRoutingKey()).isEqualTo("alert.cancelled");
+    }
+
+    @Test
     void publishesAndConsumesJsonWithJackson() {
         assertThat(config.jsonMessageConverter()).isInstanceOf(JacksonJsonMessageConverter.class);
     }

@@ -2,8 +2,13 @@
 # Test de bout en bout de MS4 dans Docker (utilisateurs crees par creer-utilisateurs-test.sh).
 MS4=http://localhost:8084/api
 GW=http://localhost:8085/favorites
+KC_PORT="${KEYCLOAK_HTTP_PORT:-}"
+if [ -z "$KC_PORT" ] && [ -f .env ]; then
+  KC_PORT=$(sed -n 's/\r$//; s/^KEYCLOAK_HTTP_PORT=//p' .env | tail -1)
+fi
+KC="http://localhost:${KC_PORT:-8080}"
 KO=0
-token() { curl -s -m 60 http://localhost:8080/realms/SkyCast/protocol/openid-connect/token \
+token() { curl -s -m 60 "$KC/realms/SkyCast/protocol/openid-connect/token" \
   -d grant_type=password -d client_id=skycast-postman -d "username=$1" -d "password=$1" \
   | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p'; }
 t() { # description, code attendu, arguments curl

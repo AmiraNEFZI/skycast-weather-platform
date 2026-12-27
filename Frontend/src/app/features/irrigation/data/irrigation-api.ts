@@ -96,6 +96,12 @@ export class IrrigationApi {
     );
   }
 
+  recalculerBilans(parcelleId: number): Observable<{ message: string; nbBilansRecalcules: number }> {
+    return this.http.post<{ message: string; nbBilansRecalcules: number }>(`${this.baseUrl}/parcelles/${parcelleId}/bilans/recalculer`, {}).pipe(
+      catchError((err) => throwError(() => toApiError(err))),
+    );
+  }
+
   getBilans(parcelleId: number, from?: string, to?: string, page = 0, size = 30): Observable<PageResponse<Bilan>> {
     let params = new HttpParams().set('page', page).set('size', size);
     if (from) params = params.set('from', from);

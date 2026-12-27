@@ -2,13 +2,15 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideHttpClient } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
+import { API_BASE_URL } from '../../../core/config/api-config';
 import { IrrigationApi } from './irrigation-api';
 import { IrrigationRequest, AdminParcelle } from './irrigation-models';
 
 describe('IrrigationApi', () => {
   let service: IrrigationApi;
   let httpMock: HttpTestingController;
-  const baseUrl = 'http://localhost:8080/api/irrigation';
+  const baseUrl = `${API_BASE_URL}/api/irrigation`;
 
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -77,6 +79,7 @@ describe('IrrigationApi', () => {
           dureeCycle: 120,
           dernierBilan: null,
           userId: 'user-123',
+          proprietaireNom: 'Agriculteur Test',
         },
       ];
 
@@ -174,6 +177,44 @@ describe('IrrigationApi', () => {
       const req = httpMock.expectOne(`${baseUrl}/parcelles/${parcelleId}/bilans/dernier`);
       expect(req.request.method).toBe('GET');
       req.flush(mockBilan);
+    });
+  });
+
+  describe('recalculerBilans (MS2)', () => {
+    it('devrait faire un POST sur /parcelles/{id}/bilans/recalculer', () => {
+      const parcelleId = 1;
+      const mockResponse = {
+        message: 'Bilans recalculés avec succès',
+        nbBilansRecalcules: 30,
+      };
+
+      service.recalculerBilans(parcelleId).subscribe((response) => {
+        expect(response.message).toBe('Bilans recalculés avec succès');
+        expect(response.nbBilansRecalcules).toBe(30);
+      });
+
+      const req = httpMock.expectOne(`${baseUrl}/parcelles/${parcelleId}/bilans/recalculer`);
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toEqual({});
+      req.flush(mockResponse);
+    });
+
+    it('devrait gérer une erreur 503 (service météo indisponible)', async () => {
+      const parcelleId = 1;
+
+      const request = firstValueFrom(service.recalculerBilans(parcelleId));
+      const assertion = expect(request).rejects.toMatchObject({
+        status: 503,
+        message: 'Service momentanément indisponible.',
+      });
+
+      const req = httpMock.expectOne(`${baseUrl}/parcelles/${parcelleId}/bilans/recalculer`);
+      req.flush(
+        { message: 'Service météo indisponible, réessayez plus tard' },
+        { status: 503, statusText: 'Service Unavailable' }
+      );
+
+      await assertion;
     });
   });
 });

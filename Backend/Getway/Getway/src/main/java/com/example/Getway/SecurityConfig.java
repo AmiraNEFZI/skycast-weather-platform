@@ -34,7 +34,12 @@ public class SecurityConfig {
                         .pathMatchers(HttpMethod.GET, "/api/irrigation/cultures", "/api/irrigation/cultures/**").permitAll()
                         // MS1 : lecture publique des villes, sauf les restrictions (token obligatoire)
                         .pathMatchers(HttpMethod.GET, "/cities/*/restrictions").authenticated()
-                        .pathMatchers(HttpMethod.GET, "/cities", "/cities/**", "/locations/**", "/api/locations/**").permitAll()
+                        // MS1 public catalogue reads (admin routes still require a valid Bearer token;
+                        // MS1 itself enforces ROLE_ADMIN on /admin/**)
+                        .pathMatchers(HttpMethod.GET,
+                                "/cities", "/cities/**",
+                                "/locations/**",
+                                "/api/locations/**").permitAll()
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()))
                 .build();

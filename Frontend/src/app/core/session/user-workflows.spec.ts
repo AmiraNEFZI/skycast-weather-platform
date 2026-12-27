@@ -32,11 +32,11 @@ describe('Parcours utilisateur simulés', () => {
 
   it('conserve un favori par défaut unique, gère l’ordre et isole les comptes', async () => {
     const data = TestBed.inject(PreferencesData);
-    await firstValueFrom(data.add('9', 'Paris', 'Voyage'));
+    await firstValueFrom(data.add('5', 'Paris', 'Voyage'));
     const paris = (await firstValueFrom(data.list()))[1];
     await firstValueFrom(data.move(paris.id, -1));
     await firstValueFrom(data.setDefault(paris.id));
-    expect((await firstValueFrom(data.list())).map((row) => [row.cityId, row.isDefault])).toEqual([['9', true], ['1', false]]);
+    expect((await firstValueFrom(data.list())).map((row) => [row.cityId, row.isDefault])).toEqual([['5', true], ['1', false]]);
     TestBed.inject(MockSessionProvider).select('karim');
     await expect(firstValueFrom(data.remove(paris.id))).rejects.toMatchObject({ status: 403 });
     expect(data.defaultCity()).toBe('2');

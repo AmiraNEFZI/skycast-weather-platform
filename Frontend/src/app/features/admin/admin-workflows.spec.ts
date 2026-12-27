@@ -58,11 +58,11 @@ describe('Opérations administrateur de démonstration', () => {
   it('préserve la prévision manuelle pendant la synchronisation et purge seulement la ville cible', async () => {
     const cities = TestBed.inject(CatalogStore).publicCities();
     const tunis = cities.find((city) => city.id === '1')!;
-    const paris = cities.find((city) => city.id === '9')!;
+    const paris = cities.find((city) => city.id === '5')!;
     const forecasts = TestBed.inject(ForecastData);
     const initial = forecasts.rows(tunis, 'daily')[0];
     await expect(firstValueFrom(forecasts.saveConfig('1', 6, 7, true, true))).rejects.toMatchObject({ status: 409 });
-    await expect(firstValueFrom(forecasts.saveConfig('9', 25, 8, true, true))).rejects.toMatchObject({ status: 422 });
+    await expect(firstValueFrom(forecasts.saveConfig('5', 25, 8, true, true))).rejects.toMatchObject({ status: 422 });
     await firstValueFrom(forecasts.save(tunis, 'daily', { ...initial, second: 41 }, initial.id));
     await firstValueFrom(forecasts.synchronize(tunis));
     expect(forecasts.rows(tunis, 'daily')[0]).toMatchObject({ second: 41, source: 'MANUAL' });
@@ -76,7 +76,7 @@ describe('Opérations administrateur de démonstration', () => {
     const weather = TestBed.inject(WeatherAdmin);
     await firstValueFrom(weather.add('4'));
     await firstValueFrom(weather.add('6'));
-    await expect(firstValueFrom(weather.add('8'))).rejects.toMatchObject({ status: 409 });
+    await expect(firstValueFrom(weather.add('7'))).rejects.toMatchObject({ status: 409 });
     const review = (await firstValueFrom(weather.reviews('1')))[0];
     await firstValueFrom(weather.respond('1', review.id, 'Première réponse'));
     await firstValueFrom(weather.respond('1', review.id, 'Corrigée'));
@@ -88,19 +88,19 @@ describe('Opérations administrateur de démonstration', () => {
   it('enregistre un relevé manuel UTC et répercute les préférences sur le compte cible', async () => {
     const air = TestBed.inject(AirData);
     const timestamp = new Date(Date.now() - 37_000).toISOString();
-    await firstValueFrom(air.save('8', timestamp, { aqi: 57, uv: 0, pm10: null, pm25: null }));
-    expect(air.rows('8')[0]).toMatchObject({ timestamp, source: 'MANUAL', values: { aqi: 57, uv: 0 } });
-    await firstValueFrom(air.remove('8', timestamp));
-    expect(air.rows('8')).toHaveLength(0);
+    await firstValueFrom(air.save('7', timestamp, { aqi: 57, uv: 0, pm10: null, pm25: null }));
+    expect(air.rows('7')[0]).toMatchObject({ timestamp, source: 'MANUAL', values: { aqi: 57, uv: 0 } });
+    await firstValueFrom(air.remove('7', timestamp));
+    expect(air.rows('7')).toHaveLength(0);
 
     const preferences = TestBed.inject(PreferencesData);
     await firstValueFrom(preferences.adminSavePreferences('demo-karim', { ...defaults, theme: 'dark' }));
     await firstValueFrom(preferences.adminSaveFavorite({
-      owner: 'demo-karim', cityId: '9', cityName: 'Paris', alias: 'Déplacement', isDefault: true,
+      owner: 'demo-karim', cityId: '5', cityName: 'Paris', alias: 'Déplacement', isDefault: true,
     }));
-    expect(await firstValueFrom(preferences.adminList('demo-karim', '9'))).toHaveLength(1);
+    expect(await firstValueFrom(preferences.adminList('demo-karim', '5'))).toHaveLength(1);
     TestBed.inject(MockSessionProvider).select('karim');
     expect(preferences.current()?.theme).toBe('dark');
-    expect(preferences.defaultCity()).toBe('9');
+    expect(preferences.defaultCity()).toBe('5');
   });
 });

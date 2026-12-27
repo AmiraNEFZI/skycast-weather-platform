@@ -160,6 +160,7 @@ $env:DB_PASSWORD="your_password"
 | `GET` | `/cities/by-ville/{villeId}` | Legacy lookup by MS1 slug (e.g. `/cities/by-ville/sfax`) |
 | `GET` | `/cities/nearby?latitude=&longitude=&radius=` | Cities within `radius` km (default 50) |
 | `GET` | `/cities/geocode?name=&count=` | Read-only Open-Meteo results (nothing persisted) |
+| `GET` | `/cities/{cityId}/alerts` | Active city alerts mirrored asynchronously from MS5 (`alert.issued` / `alert.cancelled`), most recent first; `404` if the city is unknown |
 
 ### Authenticated (requires Keycloak Bearer token with role `user` or `admin`)
 
@@ -261,7 +262,9 @@ MS1 **consumes** on its own queue:
 
 | Queue | Exchange / routing key | Purpose |
 |---|---|---|
-| `location.notifications` | `skycast.events` / `notification.processed` | Replies from MS5 |
+| `location.notifications` | `skycast.events` / `notification.processed` | Replies from MS5 after `location.deleted` |
+| `location.alerts.issued` | `skycast.events` / `alert.issued` | City alerts issued by MS5 (read model) |
+| `location.alerts.cancelled` | `skycast.events` / `alert.cancelled` | City alerts cancelled by MS5 (read model) |
 
 MS1 never declares the queues of MS2/MS3/MS4/MS5/MS7: each service declares and binds its own queue.
 The listener rejects invalid messages without requeue
@@ -326,6 +329,46 @@ never used):
 ```
 
 Handling is log-only and therefore idempotent; malformed JSON is rejected and not requeued.
+
+### `alert.issued` / `alert.cancelled` (MS5 → MS1)
+
+MS5 publishes city alert lifecycle events; MS1 consumes them on its own durable queues
+`location.alerts.issued` (key `alert.issued`) and `location.alerts.cancelled` (key
+`alert.cancelled`) and maintains the `city_alerts` read model exposed by
+`GET /cities/{cityId}/alerts`.
+
+```json
+// routing key: alert.issued
+{
+  "alertId": 101,
+  "cityId": 6,
+  "villeId": "6",
+  "cityName": "Sfax",
+  "alertType": "HEATWAVE",
+  "severity": "HIGH",
+  "title": "Canicule",
+  "message": "Températures supérieures à 40°C attendues",
+  "occurredAt": "2026-12-26T10:00:00Z"
+}
+```
+
+```json
+// routing key: alert.cancelled
+{
+  "alertId": 101,
+  "cityId": 6,
+  "villeId": "6",
+  "reason": "Fin de l'épisode de canicule",
+  "occurredAt": "2026-12-26T18:00:00Z"
+}
+```
+
+- `alertId`, city reference (`cityId` and/or numeric `villeId`), `alertType`/`severity`
+  (`issued`) and `occurredAt` are required; invalid messages are rejected without requeue.
+- Idempotent upsert by `alertId`; `occurredAt` ordering prevents stale events from overwriting
+  newer state (a cancellation received before its issue still blocks older issue replays).
+- Unknown fields are ignored. Full producer contract (MS5 code + tests):
+  [`MS5_ALERTS_TO_MS1_CONTRACT.md`](MS5_ALERTS_TO_MS1_CONTRACT.md).
 
 ### Seed legacy slugs (`ville_id` column)
 

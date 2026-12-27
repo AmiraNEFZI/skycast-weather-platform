@@ -204,12 +204,11 @@ describe('ParcelleForm', () => {
   });
 
   describe('Mode édition', () => {
-    it('devrait charger le nom de la ville en mode édition', (done) => {
+    it('devrait charger le nom de la ville en mode édition', async () => {
       fixture.componentRef.setInput('parcelle', {
         id: 1,
         nom: 'Parcelle Test',
         villeId: 'tunis-centre',
-        villeNom: 'Tunis Centre',
         latitude: 36.8,
         longitude: 10.2,
         cultureId: 1,
@@ -229,11 +228,9 @@ describe('ParcelleForm', () => {
       });
       fixture.detectChanges();
       
-      setTimeout(() => {
-        expect(mockCityCatalog.find).toHaveBeenCalledWith('tunis-centre');
-        expect(component['selectedCityName']()).toBe('Tunis Centre');
-        done();
-      }, 100);
+      await new Promise(resolve => setTimeout(resolve, 100));
+      expect(mockCityCatalog.find).toHaveBeenCalledWith('tunis-centre');
+      expect(component['selectedCityName']()).toBe('Tunis Centre');
     });
   });
 
@@ -273,7 +270,7 @@ describe('ParcelleForm', () => {
   });
 
   describe('Envoi de villeNom', () => {
-    it('devrait envoyer villeNom lors de la création d\'une parcelle', (done) => {
+    it('devrait envoyer villeNom lors de la création d\'une parcelle', async () => {
       // Sélectionner une ville
       const city = { 
         id: 'tunis-centre', 
@@ -300,26 +297,23 @@ describe('ParcelleForm', () => {
       component['onSubmit']();
       
       // Vérifier que createParcelle a été appelé avec villeNom
-      setTimeout(() => {
-        expect(mockApi.createParcelle).toHaveBeenCalledWith(
-          expect.objectContaining({
-            villeId: 'tunis-centre',
-            villeNom: 'Tunis Centre',
-            latitude: 36.8,
-            longitude: 10.2,
-          })
-        );
-        done();
-      }, 50);
+      await new Promise(resolve => setTimeout(resolve, 50));
+      expect(mockApi.createParcelle).toHaveBeenCalledWith(
+        expect.objectContaining({
+          villeId: 'tunis-centre',
+          villeNom: 'Tunis Centre',
+          latitude: 36.8,
+          longitude: 10.2,
+        })
+      );
     });
 
-    it('devrait envoyer villeNom lors de la modification d\'une parcelle', (done) => {
+    it('devrait envoyer villeNom lors de la modification d\'une parcelle', async () => {
       // Mettre en mode édition
       fixture.componentRef.setInput('parcelle', {
         id: 1,
         nom: 'Parcelle Test',
         villeId: 'tunis-centre',
-        villeNom: 'Tunis Centre',
         latitude: 36.8,
         longitude: 10.2,
         cultureId: 1,
@@ -340,21 +334,19 @@ describe('ParcelleForm', () => {
       fixture.detectChanges();
       
       // Attendre que le nom de la ville soit chargé
-      setTimeout(() => {
-        // Soumettre
-        component['onSubmit']();
-        
-        setTimeout(() => {
-          expect(mockApi.updateParcelle).toHaveBeenCalledWith(
-            1,
-            expect.objectContaining({
-              villeId: 'tunis-centre',
-              villeNom: 'Tunis Centre',
-            })
-          );
-          done();
-        }, 50);
-      }, 150);
+      await new Promise(resolve => setTimeout(resolve, 150));
+      
+      // Soumettre
+      component['onSubmit']();
+      
+      await new Promise(resolve => setTimeout(resolve, 50));
+      expect(mockApi.updateParcelle).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({
+          villeId: 'tunis-centre',
+          villeNom: 'Tunis Centre',
+        })
+      );
     });
   });
 });

@@ -25,23 +25,24 @@ public class LocationEventConsumer {
     }
 
     /**
-     * Consomme location.deleted : accepte JSON ou texte brut.
-     * JSON attendu : {"cityId":12,"villeId":"sfax","cityName":"Sfax","occurredAt":"..."}
-     * Texte brut : "sfax" ou '"sfax"' (compatibilité tests manuels).
+     * Consomme location.deleted : accepte le JSON de MS1 ou un texte brut.
+     * JSON attendu : {"cityId":12,"villeId":"12","cityName":"Sfax","occurredAt":"..."}
+     * Texte brut : "sfax" ou '"sfax"' (compatibilite tests manuels).
+     * Le listener recoit le Message brut : le __TypeId__ de l'emetteur n'est jamais utilise.
      */
     @RabbitListener(queues = RabbitMQConfig.LOCATION_DELETED_QUEUE)
     public void villeSupprimee(Message message) {
-        String villeId = parseVilleId(message.getBody());
+        String villeId = message == null ? null : parseVilleId(message.getBody());
         if (villeId == null || villeId.isEmpty()) {
-            log.warn("Événement location.deleted ignoré : villeId vide ou invalide");
-            return; // Pas d'exception → message rejeté sans requeue
+            log.warn("Evenement location.deleted ignore : villeId vide ou invalide");
+            return; // Pas d'exception -> message rejete sans requeue
         }
         int n = parcelleService.terminerParVille(villeId);
-        log.info("===== Ville supprimée reçue : {} => {} parcelle(s) terminée(s) =====", villeId, n);
+        log.info("Ville supprimee recue : {} => {} parcelle(s) terminee(s)", villeId, n);
     }
 
     /**
-     * Parse le corps du message : JSON (priorité) ou texte brut.
+     * Parse le corps du message : JSON (priorite) ou texte brut.
      * @param body Corps du message RabbitMQ
      * @return villeId extrait, ou null si invalide
      */
@@ -55,18 +56,18 @@ public class LocationEventConsumer {
             return null;
         }
 
-        // JSON détecté : commence par '{'
+        // JSON detecte : commence par '{'
         if (text.startsWith("{")) {
             try {
                 Map<String, Object> map = objectMapper.readValue(text, Map.class);
-                // Priorité villeId (String), sinon cityId (converti)
-                Object villeIdObj = map.get("villeId");
-                if (villeIdObj instanceof String s && !s.isEmpty()) {
-                    return s;
+                // Priorite villeId, sinon cityId (converti)
+                String villeId = valeurNonVide(map.get("villeId"));
+                if (villeId != null) {
+                    return villeId;
                 }
-                Object cityIdObj = map.get("cityId");
-                if (cityIdObj != null) {
-                    return cityIdObj.toString();
+                String cityId = valeurNonVide(map.get("cityId"));
+                if (cityId != null) {
+                    return cityId;
                 }
                 log.warn("JSON location.deleted sans villeId ni cityId : {}", text);
                 return null;
@@ -76,11 +77,19 @@ public class LocationEventConsumer {
             }
         }
 
-        // Texte brut : enlever guillemets englobants si présents
+        // Texte brut : enlever guillemets englobants si presents
         String cleaned = text;
         if (cleaned.startsWith("\"") && cleaned.endsWith("\"") && cleaned.length() >= 2) {
             cleaned = cleaned.substring(1, cleaned.length() - 1).trim();
         }
         return cleaned.isEmpty() ? null : cleaned;
+    }
+
+    private static String valeurNonVide(Object valeur) {
+        if (valeur == null) {
+            return null;
+        }
+        String texte = String.valueOf(valeur).trim();
+        return texte.isEmpty() ? null : texte;
     }
 }

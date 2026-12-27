@@ -3,10 +3,12 @@
 FROM node:24-slim AS builder
 WORKDIR /app
 ENV NG_CLI_ANALYTICS=false
+ARG KEYCLOAK_URL=http://localhost:8080
 COPY package*.json ./
 RUN if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
 COPY . .
-RUN npx ng build
+# L'URL publique de Keycloak peut changer (ex. port 8180 si 8080 est occupe sur l'hote)
+RUN sed -i "s#url: 'http://localhost:8080'#url: '${KEYCLOAK_URL}'#" src/app/core/config/api-config.ts && npx ng build
 
 FROM nginx:1.29-alpine
 COPY --from=builder /app/dist/skycast-frontend/browser /usr/share/nginx/html
