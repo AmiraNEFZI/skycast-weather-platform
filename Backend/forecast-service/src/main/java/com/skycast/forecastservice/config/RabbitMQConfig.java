@@ -22,6 +22,9 @@ public class RabbitMQConfig {
     @Value("${app.rabbitmq.queue.location-deleted}")
     private String locationDeletedQueue;
 
+    @Value("${app.rabbitmq.queue.location-city-stored}")
+    private String locationCityStoredQueue;
+
     @Value("${app.rabbitmq.queue.atelier-notification}")
     private String atelierNotificationQueue;
 
@@ -42,6 +45,19 @@ public class RabbitMQConfig {
         return BindingBuilder.bind(locationDeletedQueue)
                 .to(skyCastExchange)
                 .with("location.deleted");
+    }
+
+    // ── Queue : receive LocationCityStored from MS1 ───────────────────────────
+    @Bean
+    public Queue locationCityStoredQueue() {
+        return QueueBuilder.durable(locationCityStoredQueue).build();
+    }
+
+    @Bean
+    public Binding locationCityStoredBinding(Queue locationCityStoredQueue, TopicExchange skyCastExchange) {
+        return BindingBuilder.bind(locationCityStoredQueue)
+                .to(skyCastExchange)
+                .with("location.city.stored");
     }
 
     // ── Queue : for Atelier RabbitMQ – communication between instances ────────

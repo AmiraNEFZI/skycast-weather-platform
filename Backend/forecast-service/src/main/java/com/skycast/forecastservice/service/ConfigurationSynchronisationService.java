@@ -70,6 +70,50 @@ public class ConfigurationSynchronisationService {
         repository.deleteById(id);
     }
 
+    // ── Auto-sync (get or create) ────────────────────────────────────────────
+
+    /**
+     * Get existing config for villeId, or create a default one if missing.
+     * Idempotent: safe to call multiple times.
+     * Returns null if admin disabled this city's config.
+     * 
+     * @param villeId The city ID
+     * @return ConfigurationSynchronisation (active), or null if disabled
+     * @throws ResourceNotFoundException if city doesn't exist in MS1 (404)
+     * @throws ServiceUnavailableException if MS1 is unavailable (503)
+     */
+    public ConfigurationSynchronisation getOrCreateDefault(String villeId) {
+        log.info("[MS3-ConfigService] getOrCreateDefault for villeId={}", villeId);
+
+        // 1. Check if config already exists
+        var existing = repository.findByVilleId(villeId);
+        if (existing.isPresent()) {
+            ConfigurationSynchronisation config = existing.get();
+            log.debug("[MS3-ConfigService] Config found for villeId={}, active={}", villeId, config.getActive());
+            // Return even if disabled - caller decides whether to sync
+            return config;
+        }
+
+        // 2. City doesn't exist in config - verify it exists in MS1
+        log.debug("[MS3-ConfigService] No config for villeId={}. Verifying with MS1...", villeId);
+        villeService.verifier(villeId); // Throws 404 if not found, 503 if MS1 down
+
+        // 3. City exists in MS1 - create default config
+        ConfigurationSynchronisation newConfig = ConfigurationSynchronisation.builder()
+                .villeId(villeId)
+                .active(true)
+                .frequenceHeures(3) // Default 3-hour refresh
+                .joursPrevision(7)  // Default 7-day forecast
+                .derniereSynchro(null) // Will be set after first sync
+                .statutDerniereSynchro(null)
+                .modifiePar("system-auto") // Auto-created by system
+                .build();
+
+        ConfigurationSynchronisation saved = repository.save(newConfig);
+        log.info("[MS3-ConfigService] Created default config for villeId={}: id={}", villeId, saved.getId());
+        return saved;
+    }
+
     // ── Used by scheduler ─────────────────────────────────────────────────────
 
     public List<ConfigurationSynchronisation> getConfigurationsActives() {

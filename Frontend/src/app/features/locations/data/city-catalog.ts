@@ -16,7 +16,6 @@ export interface CityCatalog {
 
 const cities: readonly City[] = [
   { id: demoCities.tunis, name: 'Tunis', country: 'Tunisie', latitude: 36.8065, longitude: 10.1815, timezone: 'Africa/Tunis' },
-  { id: demoCities.nabeul, name: 'Nabeul', country: 'Tunisie', latitude: 36.4561, longitude: 10.7357, timezone: 'Africa/Tunis' },
   { id: demoCities.sousse, name: 'Sousse', country: 'Tunisie', latitude: 35.8256, longitude: 10.6084, timezone: 'Africa/Tunis' },
   { id: demoCities.sfax, name: 'Sfax', country: 'Tunisie', latitude: 34.7406, longitude: 10.7603, timezone: 'Africa/Tunis' },
   { id: demoCities.monastir, name: 'Monastir', country: 'Tunisie', latitude: 35.777, longitude: 10.8262, timezone: 'Africa/Tunis' },

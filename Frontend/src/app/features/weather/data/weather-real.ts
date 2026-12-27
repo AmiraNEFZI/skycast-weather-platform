@@ -1,50 +1,64 @@
-import { inject, Injectable } from '@angular/core';
-import { catchError, map, Observable, of } from 'rxjs';
-import { ForecastApi } from '../../forecasts/data/forecast-api';
-import type { Observation, Condition } from './weather';
+import { Injectable, inject } from '@angular/core';
+import { Observable, forkJoin, of } from 'rxjs';
+import { map, catchError } from 'rxjs/operators';
+import { OpenMeteoApi } from './openmeteo-api';
+import { Observation, Condition } from './weather';
 
 /**
- * Real weather service that calls MS3 /api/forecasts/actuelle/{villeId}.
- * No fallback to mock data - returns null if backend fails.
+ * Service pour récupérer la météo réelle basée sur les coordonnées GPS
+ * 
+ * Flow:
+ * 1. User selects GPS position
+ * 2. Call MS1 /cities/nearby to find nearest city (MS1 uses OpenMeteo if needed)
+ * 3. Get villeId from MS1
+ * 4. Get real weather from OpenMeteo
+ * 5. Admin then configures sync in MS3 backoffice with that villeId
  */
 @Injectable({ providedIn: 'root' })
-export class WeatherReal {
-  private readonly api = inject(ForecastApi);
+export class RealWeatherService {
+  private openMeteo = inject(OpenMeteoApi);
 
   /**
-   * Get current weather for a city from MS3.
-   * Returns null if city not found or backend unavailable.
+   * Récupérer la météo pour une position GPS
+   * 1. Cherche la ville la plus proche via MS1
+   * 2. Récupère la météo actuelle via OpenMeteo
    */
-  current(cityId: string): Observable<Observation | null> {
-    return this.api.getCurrentWeather(cityId).pipe(
-      map((data) => {
-        if (!data || data.temperature === null) return null;
-        
+  getWeatherByCoordinates(latitude: number, longitude: number): Observable<{
+    observation: Observation | null;
+    villeId: string | null;
+    cityName: string | null;
+  }> {
+    return forkJoin({
+      weather: this.openMeteo.getCurrentWeather(latitude, longitude).pipe(
+        catchError(err => {
+          console.error('Erreur OpenMeteo:', err);
+          return of(null);
+        })
+      ),
+      nearbyCity: this.openMeteo.getNearbyCity(latitude, longitude).pipe(
+        catchError(err => {
+          console.error('Erreur MS1 nearby:', err);
+          return of(null);
+        })
+      )
+    }).pipe(
+      map(({ weather, nearbyCity }) => {
+        const observation = weather ? {
+          cityId: nearbyCity?.city.villeId || 'gps' as any,
+          temperatureC: weather.current.temperature_2m,
+          humidityPercent: weather.current.relative_humidity_2m,
+          windKmh: weather.current.wind_speed_10m,
+          condition: OpenMeteoApi.mapWeatherCode(weather.current.weather_code) as Condition,
+          observedAt: new Date().toISOString(),
+          stale: false
+        } as Observation : null;
+
         return {
-          cityId,
-          temperatureC: data.temperature,
-          humidityPercent: data.relativeHumidity,
-          windKmh: data.windSpeed,
-          condition: this.mapCondition(data.condition),
-          observedAt: data.observationTime,
-          stale: false, // Backend caches 10min, always fresh
+          observation,
+          villeId: nearbyCity?.city.villeId || null,
+          cityName: nearbyCity?.city.name || `${latitude.toFixed(2)}, ${longitude.toFixed(2)}`
         };
-      }),
-      catchError((error) => {
-        console.error(`[WeatherReal] Failed to fetch current weather for ${cityId}:`, error);
-        return of(null); // Return null instead of throwing
       })
     );
-  }
-
-  /**
-   * Map backend condition to frontend Condition type.
-   * Default to ENSOLEILLE if unknown.
-   */
-  private mapCondition(backendCondition: string): Condition {
-    const upper = backendCondition.toUpperCase();
-    if (upper.includes('NUAGEUX') || upper === 'NUAGEUX' || upper === 'PARTIELLEMENT_NUAGEUX') return 'NUAGEUX';
-    if (upper.includes('PLUIE') || upper === 'PLUIE' || upper === 'BRUINE' || upper === 'ORAGE') return 'PLUIE';
-    return 'ENSOLEILLE'; // Default for ENSOLEILLE, BROUILLARD, NEIGE, etc.
   }
 }

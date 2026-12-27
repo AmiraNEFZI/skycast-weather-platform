@@ -15,7 +15,7 @@ import { FORECASTS } from './data/forecasts';
     <section class="card">
       <h2>Prévisions sur 7 jours</h2>
       @let state = daily.state();
-      <app-content-state [status]="state.status" emptyMessage="Aucune prévision journalière."
+      <app-content-state [status]="state.status" [loadingMessage]="'Chargement des prévisions…'" emptyMessage="Aucune prévision journalière."
         errorMessage="Les prévisions journalières sont indisponibles." (retry)="daily.retry()">
         @if (state.value; as days) {
           <ul>

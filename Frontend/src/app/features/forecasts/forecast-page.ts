@@ -20,7 +20,7 @@ import { toFahrenheit } from '../../shared/ui/reading';
     <section class="card">
       <h2>Prévisions heure par heure</h2>
       <p class="muted">Les heures sont affichées dans le fuseau de {{ city().name }}.</p>
-      <app-content-state [status]="hourly.state().status" emptyMessage="Aucune prévision horaire."
+      <app-content-state [status]="hourly.state().status" [loadingMessage]="'Chargement des prévisions…'" emptyMessage="Aucune prévision horaire."
         errorMessage="Les prévisions horaires sont indisponibles." (retry)="hourly.retry()">
         @if (hourly.state().value) {
           <app-series-chart [heading]="'Température (' + temperatureUnit() + ')'" [unit]="temperatureUnit()"
