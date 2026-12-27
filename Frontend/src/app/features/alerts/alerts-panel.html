@@ -85,9 +85,42 @@
 
   @case ('subscriptions') {
     <section class="card section-stack">
-      <h2>Canaux de notification</h2>
-      <p>Les alertes et les autres notifications apparaissent dans l’application.</p>
-      <p class="muted">La gestion des abonnements par courriel ou par d’autres canaux n’est pas encore proposée par l’API MS5.</p>
+      <h2>Mes abonnements aux alertes</h2>
+      <p class="muted">Choisissez les canaux préférés pour chaque règle. Pour le moment, ces abonnements enregistrent vos préférences; ils ne changent pas encore le traitement des alertes. Les notifications dans l’application restent consultables dans l’onglet Notifications, et l’envoi réel par courriel n’est pas configuré.</p>
+      @if (subscriptionWrite.error()) {
+        <p class="error-text" role="alert">{{ subscriptionWrite.error() }}</p>
+      }
+      @if (subscriptionWrite.done()) {
+        <p role="status">L’abonnement a été mis à jour.</p>
+      }
+      <app-content-state [status]="subscriptions.state().status" errorMessage="Impossible de charger vos abonnements." (retry)="subscriptions.retry()">
+        @for (rule of rules.state().value ?? []; track rule.id) {
+          <article class="rule-card">
+            <div class="rule-heading">
+              <div>
+                <strong>{{ rule.cityName }}</strong>
+                <p class="rule-description">{{ description(rule) }}</p>
+              </div>
+              <span class="badge" [class.rule-inactive]="!rule.active">{{ rule.active ? 'Active' : 'Inactive' }}</span>
+            </div>
+            <div class="form-buttons rule-actions">
+              @for (canal of subscriptionChannels; track canal) {
+                @if (subscriptionFor(rule.id, canal); as subscription) {
+                  <button type="button" class="button button-secondary" [disabled]="subscriptionWrite.busy()" (click)="changerAbonnement(rule.id, canal)">
+                    Se désabonner de {{ channelLabels[canal] }}
+                  </button>
+                } @else {
+                  <button type="button" class="button button-secondary" [disabled]="subscriptionWrite.busy()" (click)="changerAbonnement(rule.id, canal)">
+                    S’abonner à {{ channelLabels[canal] }}
+                  </button>
+                }
+              }
+            </div>
+          </article>
+        } @empty {
+          <p class="muted">Créez d’abord une règle d’alerte pour choisir ses canaux.</p>
+        }
+      </app-content-state>
     </section>
   }
 

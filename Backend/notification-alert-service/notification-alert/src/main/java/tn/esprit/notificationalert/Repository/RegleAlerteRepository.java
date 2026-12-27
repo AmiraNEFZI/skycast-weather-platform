@@ -1,6 +1,10 @@
 package tn.esprit.notificationalert.Repository;
 
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import tn.esprit.notificationalert.Entity.RegleAlerte;
 
 import java.util.List;
@@ -14,4 +18,10 @@ public interface RegleAlerteRepository
 
     Optional<RegleAlerte> findByIdAndCreateurId(
             UUID id, String createurId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from RegleAlerte r where r.id = :id and r.createurId = :createurId")
+    Optional<RegleAlerte> verrouillerParIdEtCreateur(
+            @Param("id") UUID id,
+            @Param("createurId") String createurId);
 }
