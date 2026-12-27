@@ -51,7 +51,7 @@ This commit does not modify the team's shared Gateway or Keycloak.
 
 The integrator must route `/api/notifications/**` and `/api/alertes/**` to `lb://notification-alert-service`, preserve the Authorization header and permit browser CORS from `http://localhost:4200`, including GET and PATCH with Authorization/Content-Type headers. The Angular API base remains `http://localhost:8085`.
 
-Frontend files changed by this milestone are exclusively under `Frontend/src/app/features/alerts/`. Rules and subscriptions in that page still use existing demo data; only notification retrieval, unread count and reading are connected here. Notification updates require Actualiser; no push delivery is implemented.
+Frontend files changed by this milestone are exclusively under `Frontend/src/app/features/alerts/`. Alert-rule listing, creation, editing, activation and deletion use the MS5 API. Notification retrieval, unread count and mark-as-read also use the MS5 API. Subscription management is not connected yet because MS5 does not expose subscription endpoints. Notification updates require Actualiser; no push delivery is implemented.
 
 ## Database compatibility
 
