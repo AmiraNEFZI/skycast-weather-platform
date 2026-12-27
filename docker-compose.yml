@@ -1,17 +1,20 @@
 # SkyCast : plateforme Docker complete.
 # Chaque microservice et chaque outil (bases, RabbitMQ, Keycloak, Eureka, Gateway) a son conteneur.
 #
-# Deux profils pour les phases de test :
+# Profils disponibles pour les phases de test :
 #   Phase 1 (MS1 + MS2, Ahmed + Amira) :
 #       docker compose --profile amira up -d --build
 #   Phase 2 (MS1 + MS4, Ahmed + Yassmin) :
 #       docker compose --profile amira down
 #       docker compose --profile yassmin up -d --build
+#   Phase 3 (MS5 : notifications et alertes) :
+#       docker compose --profile ms5 up -d --build
 #
-# Tout lancer en meme temps (MS1 + MS2 + MS4) :
-#       docker compose --profile amira --profile yassmin up -d --build
+# Tout lancer en meme temps (MS1 + MS2 + MS4 + MS5) :
+#       docker compose --profile amira --profile yassmin --profile ms5 up -d --build
 #
-# Avant le premier lancement : copier .env.example en .env et remplir les mots de passe.
+# Avant le premier lancement : copier .env.example en .env et remplir les mots de passe,
+# y compris MS5_DB_USERNAME et MS5_DB_PASSWORD pour le profil ms5.
 # Les images sont nommees <compte Docker Hub>/skycast-...:1.0
 name: skycast
 
@@ -88,14 +91,16 @@ services:
       retries: 12
 
   postgres-ms5:
+    profiles: ["ms5"]
     image: postgres:16-alpine
     container_name: skycast-ms5-postgres
     ports:
       - "5436:5432"
     environment:
       POSTGRES_DB: notifications_db
-      POSTGRES_USER: ${MS5_DB_USERNAME:?Set MS5_DB_USERNAME in .env}
-      POSTGRES_PASSWORD: ${MS5_DB_PASSWORD:?Set MS5_DB_PASSWORD in .env}
+      # Repli sur les identifiants PostgreSQL MS1 pour ne pas casser les anciens .env.
+      POSTGRES_USER: ${MS5_DB_USERNAME:-${POSTGRES_USER}}
+      POSTGRES_PASSWORD: ${MS5_DB_PASSWORD:-${POSTGRES_PASSWORD}}
     volumes:
       - ms5-postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -103,6 +108,22 @@ services:
       interval: 5s
       timeout: 5s
       retries: 12
+
+  rabbitmq-policies:
+    # Installe les politiques DLQ/retention MS5 sur le broker (profil ms5).
+    profiles: ["ms5"]
+    image: curlimages/curl:8.11.0
+    container_name: skycast-ms5-rabbitmq-policies
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+    volumes:
+      - ./docker/rabbitmq/install-ms5-policies.sh:/install-ms5-policies.sh:ro
+    entrypoint: ["/bin/sh", "/install-ms5-policies.sh"]
+    restart: "no"
 
   keycloak:
     build:
@@ -268,6 +289,7 @@ services:
 
   # ---------- MS5 : Notifications et alertes (Aziz) ----------
   ms5-notifications:
+    profiles: ["ms5"]
     build:
       context: ./Backend/notification-alert-service/notification-alert
       dockerfile: Dockerfile
@@ -280,16 +302,21 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      rabbitmq-policies:
+        condition: service_completed_successfully
       eureka-server:
         condition: service_healthy
       keycloak:
         condition: service_healthy
     environment:
+      JAVA_TOOL_OPTIONS: "-Xmx256m"
       SERVER_PORT: "8095"
-      SPRING_PROFILES_ACTIVE: local
+      # forecast-rest consomme previsions.actualisees via le MS3. Utiliser
+      # MS5_SPRING_PROFILES_ACTIVE=local,forecast-fixtures pour les fixtures ville 1.
+      SPRING_PROFILES_ACTIVE: ${MS5_SPRING_PROFILES_ACTIVE:-local,forecast-rest}
       DB_URL: jdbc:postgresql://postgres-ms5:5432/notifications_db
-      DB_USERNAME: ${MS5_DB_USERNAME}
-      DB_PASSWORD: ${MS5_DB_PASSWORD}
+      DB_USERNAME: ${MS5_DB_USERNAME:-${POSTGRES_USER}}
+      DB_PASSWORD: ${MS5_DB_PASSWORD:-${POSTGRES_PASSWORD}}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: "5672"
       RABBITMQ_USERNAME: ${RABBITMQ_DEFAULT_USER}
@@ -298,9 +325,15 @@ services:
       EUREKA_URL: http://eureka-server:8761/eureka/
       KEYCLOAK_ISSUER_URI: http://localhost:${KEYCLOAK_HTTP_PORT:-8080}/realms/SkyCast
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/SkyCast/protocol/openid-connect/certs
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8095/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 240s
     restart: on-failure
 
-  # ---------- Passerelle + site web (communs aux 2 phases) ----------
+  # ---------- Passerelle + site web (communs a toutes les phases) ----------
   api-gateway:
     build:
       context: ./Backend/Getway/Getway

@@ -22,8 +22,8 @@ Balance consumption is optional. Irrigation queue names follow its detailed broc
 ## Payloads
 
 - favorite.added: favoriteId, userId, cityId (positive Long), cityName, country (optional), occurredAt (Instant). Creates a confirmation, not automatic weather-alert activation.
-- air-quality.updated: eventId, localisationId, observeLe, usAqi and uvIndex (nullable measurements). MS5 evaluates active AQI/UV rules and creates one in-app alert per rule when its threshold transitions to satisfied, with timed reminders. Application channel subscriptions can suppress these in-app records.
-- previsions.actualisees: localisationId, synchroniseLe, forecast count fields, occurredAt. MS5 obtains the hourly forecast snapshot from the configured `forecast-fixtures` or `forecast-rest` provider, then evaluates active temperature and rain-probability rules. Application channel subscriptions can suppress these in-app records.
+- air-quality.updated: eventId, localisationId, observeLe, and nullable usAqi, pm25, pm10, uvIndex measurements. MS5 evaluates active AQI/UV rules and creates one in-app alert per rule when its threshold transitions to satisfied, with timed reminders. Application channel subscriptions can suppress these in-app records.
+- previsions.actualisees: villeId (MS1 numeric ID as text), synchroniseLe, nombrePrevisionsHoraires and nombrePrevisionsQuotidiennes. MS5 obtains the hourly forecast snapshot from the configured `forecast-fixtures` or `forecast-rest` provider, then evaluates active temperature and rain-probability rules. Application channel subscriptions can suppress these in-app records. The forecast consumer and queue are active only under one of those two profiles; Docker Compose defaults to `local,forecast-rest` and allows `MS5_SPRING_PROFILES_ACTIVE=local,forecast-fixtures`.
 - irrigation.reserve.low: userId, parcelleId (positive Long), nomParcelle, reserveMm, seuilMm (nonnegative decimals), tauxRemplissage (integer 0-100), date (LocalDate), occurredAt (Instant). Irrigation detects the low reserve; Notifications formats the supplied values.
 - irrigation.restriction.published: restrictionId (positive Long), villeId, villeNom, dateDebut, dateFin (LocalDate, ordered), motif, userIds (list), occurredAt (Instant). Validate all IDs, deduplicate recipients and save one notification per user. Empty recipients are valid. Recipient selection belongs to Irrigation.
 - irrigation.bilan.computed: parcelleId, userId, villeId, villeNom, culture, date, et0Mm, pluieMm, etcMm, irrigationMm, reserveMm, tauxRemplissage, occurredAt. Required measurements are nonnegative decimals and the percentage is 0-100. Notifications does not calculate the balance.
@@ -64,7 +64,7 @@ Standard queue policy on virtual host `/`, name `ms5-dlq-retention`, priority 20
 {"message-ttl":604800000,"max-length-bytes":100000000,"overflow":"drop-head"}
 ```
 
-Messages expire after seven days in the DLQ. Ready-message payload is capped at 100 MB, not total broker disk usage. Oldest messages are discarded on overflow. The DLQ has no further dead-letter destination. Policies must be reproduced on another broker; Java does not install them.
+Messages expire after seven days in the DLQ. Ready-message payload is capped at 100 MB, not total broker disk usage. Oldest messages are discarded on overflow. The DLQ has no further dead-letter destination. Policies must be reproduced on another broker; Java does not install them. In Docker Compose, the `ms5` profile runs the `rabbitmq-policies` service (`docker/rabbitmq/install-ms5-policies.sh`) which installs both policies idempotently before `ms5-notifications` starts.
 
 ## Inspection and recovery
 
@@ -73,6 +73,8 @@ Inspect ms5.dead-letter.queue with requeue enabled to preserve the message. x-de
 Classic dead-letter routing is not an absolute no-loss guarantee during broker failure. Durable resources alone do not guarantee message persistence.
 
 ## Pending and legacy scope
+
+Current repository producer gaps: `Backend/forecast-service` is an empty placeholder (no REST API and no `previsions.actualisees` publisher), and `Backend/air-quality-uv-service` has no RabbitMQ publisher for `air-quality.updated`. MS5 declares the queues, bindings and consumers, but these two weather event chains need their external producers (or a manually published test event) to run end to end. `favorite.added` and all `irrigation.*` events already have producers in MS4/MS2.
 
 Not implemented: location.deleted processing, notification.processed response, automatic alert activation on Favorites, real email delivery. Do not declare other services' response queues.
 
