@@ -31,6 +31,15 @@ public class AirQualityController {
                         ResponseEntity.notFound().build());
     }
 
+    @SecurityRequirement(name = "bearerAuth")
+    @PostMapping("/history/{villeId}/import")
+    public ResponseEntity<Integer> importHistory(
+            @PathVariable Long villeId) {
+
+        int nombreTraite = service.importHistory(villeId);
+        return ResponseEntity.ok(nombreTraite);
+    }
+
     @GetMapping("/history/{villeId}")
     public ResponseEntity<List<ReleveAirQualityUV>> getHistory(
             @PathVariable Long villeId,

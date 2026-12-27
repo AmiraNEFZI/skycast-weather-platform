@@ -37,6 +37,8 @@ public class AirQualityService {
     private final AirQualityMapper mapper;
     private final LocationClient locationClient;
     private final AirQualityPublisher publisher;
+    private final AirQualityHistoryMerger historyMerger;
+    private final HistoricalAirQualityService historicalService;
 
     private static final Logger log =
             LoggerFactory.getLogger(AirQualityService.class);
@@ -48,13 +50,45 @@ public class AirQualityService {
             OpenMeteoClient openMeteoClient,
             AirQualityMapper mapper,
             LocationClient locationClient,
-            AirQualityPublisher publisher) {
+            AirQualityPublisher publisher,
+            AirQualityHistoryMerger historyMerger,
+            HistoricalAirQualityService historicalService) {
 
         this.repository = repository;
         this.openMeteoClient = openMeteoClient;
         this.mapper = mapper;
         this.locationClient = locationClient;
         this.publisher = publisher;
+        this.historyMerger = historyMerger;
+        this.historicalService = historicalService;
+    }
+
+    public int importHistory(Long villeId) {
+
+        // MS1 fournit les coordonnées correspondant à l'ID de la ville.
+        VilleDto ville = getVille(villeId);
+
+        return historicalService.importerHistorique(
+                villeId,
+                ville.latitude(),
+                ville.longitude()
+        );
+    }
+    private synchronized void ensureHistoryImported(Long villeId) {
+
+        if (repository.hasRecentHistoryImport(villeId)) {
+            return;
+        }
+
+        log.info("Import automatique de l'historique pour la ville {}", villeId);
+
+        int nombreTraite = importHistory(villeId);
+
+        log.info(
+                "Import historique terminé pour la ville {} : {} relevés traités",
+                villeId,
+                nombreTraite
+        );
     }
 
     public Optional<ReleveAirQualityUV> getCurrent(Long villeId) {
@@ -75,14 +109,70 @@ public class AirQualityService {
             );
         }
 
-        return repository.findHistoryByVilleId(villeId, hours);
+        boolean importIndisponible = false;
+
+        try {
+            ensureHistoryImported(villeId);
+
+        } catch (RestClientException e) {
+            // Open-Meteo n'a pas pu répondre.
+            importIndisponible = true;
+            log.warn(
+                    "Open-Meteo indisponible pour l'historique de la ville {}",
+                    villeId,
+                    e
+            );
+
+        } catch (ResponseStatusException e) {
+            int status = e.getStatusCode().value();
+
+            if (status == 502 || status == 503 || status == 504) {
+                importIndisponible = true;
+                log.warn(
+                        "Service externe indisponible pour l'historique de la ville {}",
+                        villeId,
+                        e
+                );
+            } else {
+                // Par exemple : la ville est introuvable dans MS1.
+                throw e;
+            }
+        }
+
+        List<ReleveAirQualityUV> existing =
+                repository.findHistoryByVilleId(villeId, hours);
+
+        List<ReleveAirQualityUV> imported =
+                repository.findImportedHistoryByVilleId(villeId, hours);
+
+        List<ReleveAirQualityUV> historique = historyMerger.merge(
+                imported,
+                existing,
+                repository.findDeletedTimestamps(villeId, hours)
+        );
+
+        if (importIndisponible && historique.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Historique temporairement indisponible"
+            );
+        }
+
+        return historique;
     }
 
     public Optional<Double> getAverageAqi(Long villeId) {
 
-        validateVilleId(villeId);
+        List<ReleveAirQualityUV> historique = getHistory(villeId, 24);
 
-        return repository.calculateAverageAqi(villeId);
+        return historique.stream()
+                .map(ReleveAirQualityUV::getUsAqi)
+                .filter(java.util.Objects::nonNull)
+                .mapToInt(Integer::intValue)
+                .average()
+                .stream()
+                .boxed()
+                .findFirst();
     }
 
     private void validateVilleId(Long villeId) {
@@ -287,13 +377,27 @@ public class AirQualityService {
         }
 
         // Vérifier si le relevé existe déjà
-        if (repository.findByVilleIdAndTimestamp(
+        boolean supprime = repository.isDeleted(
                 request.getVilleId(),
-                request.getTimestamp()).isPresent()) {
+                request.getTimestamp()
+        );
 
+        boolean existeDansAirQuality = repository
+                .findByVilleIdAndTimestamp(
+                        request.getVilleId(),
+                        request.getTimestamp())
+                .isPresent();
+
+        boolean existeDansHistorique = repository
+                .findImportedByVilleIdAndTimestamp(
+                        request.getVilleId(),
+                        request.getTimestamp())
+                .isPresent();
+
+        if (!supprime && (existeDansAirQuality || existeDansHistorique)) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Ce releve existe deja"
+                    "Ce relevé existe déjà"
             );
         }
 
@@ -311,6 +415,13 @@ public class AirQualityService {
 
         repository.save(releve);
 
+        if (supprime) {
+            repository.markAsRestored(
+                    request.getVilleId(),
+                    request.getTimestamp()
+            );
+        }
+
         return releve;
     }
 
@@ -321,34 +432,41 @@ public class AirQualityService {
 
         validateVilleId(villeId);
 
-        // Verifier la coherence entre URL et JSON
+        // L'identité du relevé ne doit pas changer pendant une modification.
         if (!villeId.equals(request.getVilleId())
                 || !timestamp.equals(request.getTimestamp())) {
 
             throw new IllegalArgumentException(
-                    "Les identifiants du releve ne correspondent pas"
+                    "Les identifiants du relevé ne correspondent pas"
             );
         }
 
-        // Rechercher le releve existant
-        ReleveAirQualityUV releve =
-                repository.findByVilleIdAndTimestamp(
-                                villeId, timestamp)
-                        .orElseThrow(() ->
-                                new ResponseStatusException(
-                                        HttpStatus.NOT_FOUND,
-                                        "Releve introuvable"
-                                )
-                        );
+        // Un relevé supprimé doit d'abord être recréé.
+        if (repository.isDeleted(villeId, timestamp)) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Relevé introuvable"
+            );
+        }
 
-        // Modifier les mesures
+        // Chercher d'abord dans la mesure principale,
+        // puis dans les données historiques importées.
+        ReleveAirQualityUV releve = repository
+                .findByVilleIdAndTimestamp(villeId, timestamp)
+                .or(() -> repository.findImportedByVilleIdAndTimestamp(
+                        villeId, timestamp))
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Relevé introuvable"
+                ));
+
         releve.setUsAqi(request.getUsAqi());
         releve.setPm25(request.getPm25());
         releve.setPm10(request.getPm10());
         releve.setUvIndex(request.getUvIndex());
-
         releve.setSource("MANUAL");
 
+        // Écrit la correction dans air_quality.
         repository.update(releve);
 
         return releve;
@@ -358,16 +476,36 @@ public class AirQualityService {
 
         validateVilleId(villeId);
 
-        if (repository.findByVilleIdAndTimestamp(
-                villeId, timestamp).isEmpty()) {
-
+        // Un relevé déjà masqué est considéré comme introuvable.
+        if (repository.isDeleted(villeId, timestamp)) {
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND,
-                    "Releve introuvable"
+                    "Relevé introuvable"
             );
         }
 
-        repository.delete(villeId, timestamp);
+        boolean existeDansAirQuality =
+                repository.findByVilleIdAndTimestamp(villeId, timestamp)
+                        .isPresent();
+
+        boolean existeDansHistorique =
+                repository.findImportedByVilleIdAndTimestamp(villeId, timestamp)
+                        .isPresent();
+
+        if (!existeDansAirQuality && !existeDansHistorique) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Relevé introuvable"
+            );
+        }
+
+        // Masquer cette heure dans l'historique fusionné.
+        repository.markAsDeleted(villeId, timestamp);
+
+        // Supprimer aussi le point principal s'il existe.
+        if (existeDansAirQuality) {
+            repository.delete(villeId, timestamp);
+        }
     }
 
     public ReleveAirQualityUV sync(
