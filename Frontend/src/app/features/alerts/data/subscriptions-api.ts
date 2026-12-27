@@ -12,9 +12,10 @@ export const notificationChannels = {
 export type NotificationChannel = keyof typeof notificationChannels;
 
 export interface AlertSubscriptionDto {
-  id: string;
+  id: string | null;
   regleId: string;
   canal: NotificationChannel;
+  active: boolean;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -30,6 +31,13 @@ export class SubscriptionsApi {
   ajouter(regleId: string, canal: NotificationChannel): Observable<AlertSubscriptionDto> {
     return this.http.post<AlertSubscriptionDto>(
       `${this.baseUrl}/regles/${encodeURIComponent(regleId)}/abonnements?canal=${canal}`,
+      {},
+    ).pipe(catchError(this.handleError));
+  }
+
+  changerEtat(regleId: string, canal: NotificationChannel, active: boolean): Observable<AlertSubscriptionDto> {
+    return this.http.put<AlertSubscriptionDto>(
+      `${this.baseUrl}/regles/${encodeURIComponent(regleId)}/abonnements/${canal}?active=${active}`,
       {},
     ).pipe(catchError(this.handleError));
   }

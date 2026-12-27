@@ -11,7 +11,7 @@ Spring Boot service registered in Eureka as `notification-alert-service`.
 - PostgreSQL uniqueness on recipient, notification type and reference; duplicate creation handles concurrent insertions.
 - Angular notification list and reading actions via the shared Gateway.
 
-Weather-rule evaluation, Location deletion processing, automatic Favorites alert activation and email delivery are not implemented by this milestone.
+Forecast and air-quality alert evaluation use the `forecast-fixtures` or `forecast-rest` profile for forecast snapshots, plus the `air-quality.updated` RabbitMQ event for AQI and UV. Location deletion processing, automatic Favorites alert activation and real email delivery are not implemented by this milestone.
 
 ## Local setup
 
@@ -46,7 +46,8 @@ All business operations require a valid Bearer token with realm role user or adm
 | PATCH | /api/alertes/regles/{id}/activation?active=false | Change rule activation |
 | GET | /api/alertes/abonnements | List the current user's rule-channel subscriptions |
 | POST | /api/alertes/regles/{regleId}/abonnements?canal=APPLICATION\|COURRIEL | Subscribe an owned rule to a channel |
-| DELETE | /api/alertes/abonnements/{id} | Remove an owned subscription |
+| PUT | /api/alertes/regles/{regleId}/abonnements/{canal}?active=true\|false | Enable or disable a channel for an owned rule |
+| DELETE | /api/alertes/abonnements/{id} | Disable an owned subscription |
 
 ## Gateway integration handoff
 
@@ -54,11 +55,11 @@ This commit does not modify the team's shared Gateway or Keycloak.
 
 The integrator must route `/api/notifications/**` and `/api/alertes/**` to `lb://notification-alert-service`, preserve the Authorization header and permit browser CORS from `http://localhost:4200`, including GET and PATCH with Authorization/Content-Type headers. The Angular API base remains `http://localhost:8085`.
 
-Frontend files changed by this milestone are exclusively under `Frontend/src/app/features/alerts/`. Alert-rule listing, creation, editing, activation and deletion use the MS5 API. Notification retrieval, unread count and mark-as-read also use the MS5 API. Subscription channel preferences are persisted per owned rule. Deleting a rule removes its subscriptions. Email delivery is not configured; saving a COURRIEL subscription records a preference and does not send an email. Notification updates require Actualiser; no push delivery is implemented.
+Alert subscriptions are persisted per owned rule. Application delivery is enabled by default, including for existing rules, and disabling it prevents forecast/AQI alert rows from being created. Other event notifications (favorites and irrigation) are not controlled by rule subscriptions. COURRIEL is stored as a preference only; no email provider is configured. Deleting a rule removes its subscriptions. Notification updates require Actualiser; no push delivery is implemented.
 
 ## Database compatibility
 
-Fresh schema creation uses the enum values in TypeNotification. For an existing database, inspect and update the notifications_type_check constraint to allow FAVORI_AJOUTE, RESERVE_EAU_BASSE, RESTRICTION_IRRIGATION and BILAN_IRRIGATION_CALCULE. Hibernate ddl-auto=update does not reliably replace an existing enum CHECK constraint. Retain uk_notification_utilisateur_type_reference on utilisateur_id, type, reference_id.
+Flyway migration `V1__allow_weather_alert_notification_types.sql` updates the notification type check constraint in place and keeps existing notification rows. Hibernate adds the nullable `active` field to existing subscription tables; a null value is interpreted as active for backward compatibility. Keep `uk_notification_utilisateur_type_reference` on utilisateur_id, type, reference_id.
 
 ## Event identity and limitations
 

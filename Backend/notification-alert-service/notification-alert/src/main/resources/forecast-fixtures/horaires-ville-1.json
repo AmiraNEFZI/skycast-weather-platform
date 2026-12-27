@@ -1,0 +1,46 @@
+[
+  {
+    "id": "fixture-1",
+    "villeId": "1",
+    "dateHeure": "2026-12-28T10:00:00",
+    "temperature": 37,
+    "probabilitePluie": 20,
+    "condition": "ENSOLEILLE",
+    "source": "OPEN_METEO",
+    "modifiePar": null,
+    "modifieLe": "2026-12-28T09:00:00"
+  },
+  {
+    "id": "fixture-2",
+    "villeId": "1",
+    "dateHeure": "2026-12-28T11:00:00",
+    "temperature": 38,
+    "probabilitePluie": 60,
+    "condition": "PLUIE",
+    "source": "OPEN_METEO",
+    "modifiePar": null,
+    "modifieLe": "2026-12-28T09:00:00"
+  },
+  {
+    "id": "fixture-3",
+    "villeId": "1",
+    "dateHeure": "2026-12-28T12:00:00",
+    "temperature": 39,
+    "probabilitePluie": 80,
+    "condition": "PLUIE",
+    "source": "OPEN_METEO",
+    "modifiePar": null,
+    "modifieLe": "2026-12-28T09:00:00"
+  },
+  {
+    "id": "fixture-4",
+    "villeId": "1",
+    "dateHeure": "2026-12-28T13:00:00",
+    "temperature": 5,
+    "probabilitePluie": 0,
+    "condition": "ENSOLEILLE",
+    "source": "OPEN_METEO",
+    "modifiePar": null,
+    "modifieLe": "2026-12-28T09:00:00"
+  }
+]

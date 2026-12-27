@@ -2,9 +2,9 @@ package tn.esprit.notificationalert.Service;
 
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import tn.esprit.notificationalert.Entity.AbonnementAlerte;
 import tn.esprit.notificationalert.Entity.CanalNotification;
 import tn.esprit.notificationalert.Entity.RegleAlerte;
@@ -12,7 +12,10 @@ import tn.esprit.notificationalert.Repository.AbonnementAlerteRepository;
 import tn.esprit.notificationalert.Repository.RegleAlerteRepository;
 import tn.esprit.notificationalert.dto.AbonnementAlerteDto;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -30,17 +33,36 @@ public class AbonnementAlerteService {
     }
 
     public List<AbonnementAlerteDto> lister(String createurId) {
-        return abonnements
-                .listerParCreateur(createurId)
-                .stream()
+        List<AbonnementAlerte> enregistres = abonnements.listerParCreateur(createurId);
+        List<AbonnementAlerteDto> resultat = enregistres.stream()
+                .filter(AbonnementAlerte::isActive)
                 .map(AbonnementAlerteDto::depuis)
-                .toList();
+                .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+
+        // Compatibility for rules created before subscriptions existed:
+        // in-app alerts are enabled by default unless an explicit row disables them.
+        Set<UUID> reglesAvecCanalApplication = new HashSet<>();
+        for (AbonnementAlerte abonnement : enregistres) {
+            if (abonnement.getCanal() == CanalNotification.APPLICATION) {
+                reglesAvecCanalApplication.add(abonnement.getRegle().getId());
+            }
+        }
+
+        for (RegleAlerte regle : regles.findAllByCreateurId(createurId)) {
+            if (!reglesAvecCanalApplication.contains(regle.getId())) {
+                resultat.add(AbonnementAlerteDto.parDefaut(
+                        regle.getId(), CanalNotification.APPLICATION));
+            }
+        }
+
+        return resultat;
     }
 
     @Transactional
-    public AbonnementAlerteDto creer(
+    public AbonnementAlerteDto changerEtat(
             UUID regleId,
             CanalNotification canal,
+            boolean active,
             String createurId) {
 
         if (canal == null) {
@@ -52,14 +74,26 @@ public class AbonnementAlerteService {
                 .orElseThrow(() -> new EntityNotFoundException(
                         "Règle introuvable ou inaccessible."));
 
-        if (abonnements.existsByRegle_IdAndCanal(regleId, canal)) {
+        AbonnementAlerte abonnement = abonnements
+                .findByRegle_IdAndCanal(regleId, canal)
+                .orElseGet(() -> new AbonnementAlerte(regle, canal));
+        abonnement.setActive(active);
+
+        try {
+            return AbonnementAlerteDto.depuis(abonnements.saveAndFlush(abonnement));
+        } catch (org.springframework.dao.DataIntegrityViolationException exception) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Cette règle est déjà abonnée à ce canal.");
+                    "Le canal de cette règle est déjà en cours de modification.",
+                    exception);
         }
+    }
 
-        return AbonnementAlerteDto.depuis(
-                abonnements.save(new AbonnementAlerte(regle, canal)));
+    public boolean estActif(UUID regleId, CanalNotification canal) {
+        return abonnements.findByRegle_IdAndCanal(regleId, canal)
+                .map(AbonnementAlerte::isActive)
+                // Keep existing in-app behaviour for rules without a stored preference.
+                .orElse(canal == CanalNotification.APPLICATION);
     }
 
     @Transactional
@@ -68,6 +102,7 @@ public class AbonnementAlerteService {
                 .findByIdAndRegle_CreateurId(id, createurId)
                 .orElseThrow(() -> new EntityNotFoundException(
                         "Abonnement introuvable ou inaccessible."));
-        abonnements.delete(abonnement);
+        abonnement.setActive(false);
+        abonnements.save(abonnement);
     }
 }
