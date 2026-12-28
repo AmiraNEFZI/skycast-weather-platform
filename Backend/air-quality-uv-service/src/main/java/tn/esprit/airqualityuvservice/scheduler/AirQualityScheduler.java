@@ -4,8 +4,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.HttpStatus;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 import tn.esprit.airqualityuvservice.model.ReleveAirQualityUV;
 import tn.esprit.airqualityuvservice.service.AirQualityService;
 
@@ -45,6 +47,7 @@ public class AirQualityScheduler {
         );
 
         int succes = 0;
+        int ignorees = 0;
         int echecs = 0;
 
         for (Long villeId : villeIds) {
@@ -62,6 +65,23 @@ public class AirQualityScheduler {
 
                 succes++;
 
+            } catch (ResponseStatusException e) {
+
+                if (e.getStatusCode().value() == HttpStatus.NOT_FOUND.value()) {
+                    log.warn(
+                            "Ville {} introuvable dans MS1 (supprimee ?) - synchronisation ignoree",
+                            villeId
+                    );
+                    ignorees++;
+                } else {
+                    log.error(
+                            "Echec synchronisation de la ville {}",
+                            villeId,
+                            e
+                    );
+                    echecs++;
+                }
+
             } catch (Exception e) {
 
                 log.error(
@@ -75,8 +95,9 @@ public class AirQualityScheduler {
         }
 
         log.info(
-                "Fin synchronisation - Succes : {} - Echecs : {}",
+                "Fin synchronisation - Succes : {} - Ignorees : {} - Echecs : {}",
                 succes,
+                ignorees,
                 echecs
         );
     }

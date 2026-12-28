@@ -1,12 +1,21 @@
 import { computed, inject, Injectable, InjectionToken } from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
-import { catchError, combineLatest, defer, distinctUntilChanged, filter, map, merge, of, skip, startWith, Subject, switchMap } from 'rxjs';
+import { catchError, combineLatest, defer, distinctUntilChanged, filter, map, merge, Observable, of, skip, startWith, Subject, switchMap } from 'rxjs';
 import { City, CityId } from '../location';
 import { demoCities } from '../../../core/demo/demo-fixtures';
 import { CITY_CATALOG } from './city-catalog';
 
 export const DEFAULT_CITY_ID = demoCities.tunis;
+export const FALLBACK_CITY_IDS: readonly CityId[] = [
+  demoCities.tunis,
+  demoCities.sousse,
+  demoCities.sfax,
+  demoCities.monastir,
+  demoCities.marsa,
+  demoCities.ariana,
+  demoCities.paris,
+];
 export const ACCOUNT_DEFAULT_CITY = new InjectionToken<() => CityId | null>('Ville par défaut du compte', {
   providedIn: 'root',
   factory: () => () => null,
@@ -74,8 +83,7 @@ export class ActiveCityStore {
     return this.catalog.find(id).pipe(
       switchMap((city) => {
         if (city) return of<CityState>({ status: 'success', city, invalidLink: false });
-        if (id === DEFAULT_CITY_ID) return of<CityState>({ status: 'error' });
-        return this.catalog.find(DEFAULT_CITY_ID).pipe(
+        return this.findFallbackCity(id).pipe(
           map((fallback): CityState => fallback
             ? { status: 'success', city: fallback, invalidLink: requested !== null }
             : { status: 'error' }),
@@ -84,5 +92,20 @@ export class ActiveCityStore {
       catchError(() => of<CityState>({ status: 'error' })),
       startWith<CityState>({ status: 'loading' }),
     );
+  }
+
+  /**
+   * La ville par défaut ou l'ancienne ville active a pu être supprimée du catalogue.
+   * On essaie alors les autres villes connues avant de déclarer le catalogue vide.
+   */
+  private findFallbackCity(excludedId: CityId): Observable<City | undefined> {
+    const candidates = FALLBACK_CITY_IDS.filter((candidate) => candidate !== excludedId);
+    const tryCandidate = (index: number): Observable<City | undefined> => {
+      if (index >= candidates.length) return of(undefined);
+      return this.catalog.find(candidates[index]).pipe(
+        switchMap((city) => city ? of(city) : tryCandidate(index + 1)),
+      );
+    };
+    return tryCandidate(0);
   }
 }

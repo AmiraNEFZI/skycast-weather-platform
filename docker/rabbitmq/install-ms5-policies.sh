@@ -25,7 +25,7 @@ curl -fsS -u "$AUTH" -X PUT \
   -H 'Content-Type: application/json' \
   --data-binary @- \
   "$API/policies/%2F/ms5-notifications-dlx" <<'JSON'
-{"pattern":"^ms5\\.(favorite-added|air-quality-updated|previsions-actualisees|irrigation\\.reserve\\.low|irrigation\\.restriction|irrigation\\.bilan)\\.queue$","definition":{"dead-letter-exchange":"ms5.dead-letter.exchange","dead-letter-routing-key":"failed"},"priority":10,"apply-to":"queues"}
+{"pattern":"^ms5\\.(favorite-added|air-quality-updated|previsions-actualisees|location-deleted|irrigation\\.reserve\\.low|irrigation\\.restriction|irrigation\\.bilan)\\.queue$","definition":{"dead-letter-exchange":"ms5.dead-letter.exchange","dead-letter-routing-key":"failed"},"priority":10,"apply-to":"queues"}
 JSON
 
 curl -fsS -u "$AUTH" -X PUT \

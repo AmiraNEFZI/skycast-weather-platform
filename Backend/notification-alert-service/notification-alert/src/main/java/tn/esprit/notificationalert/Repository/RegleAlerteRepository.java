@@ -18,6 +18,8 @@ public interface RegleAlerteRepository
 
     List<RegleAlerte> findAllByCreateurId(String createurId);
 
+    List<RegleAlerte> findAllByLocalisationId(Long localisationId);
+
     Optional<RegleAlerte> findByIdAndCreateurId(
             UUID id,
             String createurId);

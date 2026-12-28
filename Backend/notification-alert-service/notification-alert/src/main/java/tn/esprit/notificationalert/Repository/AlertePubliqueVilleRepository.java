@@ -7,10 +7,13 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import tn.esprit.notificationalert.Entity.AlertePubliqueVille;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface AlertePubliqueVilleRepository
         extends JpaRepository<AlertePubliqueVille, Long> {
+
+    List<AlertePubliqueVille> findAllByCityId(Long cityId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
