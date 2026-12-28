@@ -8,7 +8,7 @@ Spring Boot service registered in Eureka as `notification-alert-service`.
 - Keycloak JWT validation and `user`/`admin` role checks.
 - Alert-channel subscriptions persisted per owned rule (`APPLICATION`, `COURRIEL`). `APPLICATION` is active by default, including for existing rules, and disabling it suppresses weather-alert notifications. `COURRIEL` is stored as a preference only; no email provider is configured.
 - Personal notification list, unread count and mark-as-read operations.
-- RabbitMQ consumers for `favorite.added`, `irrigation.reserve.low`, `irrigation.restriction.published`, `irrigation.bilan.computed`, `air-quality.updated`, and `previsions.actualisees`.
+- RabbitMQ consumers for `favorite.added`, `irrigation.reserve.low`, `irrigation.restriction.published`, `irrigation.bilan.computed`, `air-quality.updated`, `previsions.actualisees`, and `location.deleted`. City deletion removes that city's alert rules (with their subscriptions) and public alert state idempotently.
 - PostgreSQL uniqueness on recipient, notification type and reference; duplicate creation handles concurrent insertions.
 - Angular alerts page for rules, channels and notifications through the shared Gateway.
 
@@ -27,7 +27,7 @@ Producers in the integrated stack:
 - `Backend/air-quality-uv-service` (MS6) publishes `air-quality.updated`, which MS5 consumes to evaluate AQI and UV rules.
 - MS4 publishes `favorite.added` and MS2 publishes the `irrigation.*` events.
 
-Application subscriptions suppress forecast, AQI and UV in-app notifications; `COURRIEL` sends forecast, AQI and UV rule alerts through the configured SMTP relay. In the shared Compose stack, Mailpit captures these emails locally (see [Courriels d'alerte](#courriels-dalerte-en-développement)). Location deletion processing, automatic Favorite alert activation, push delivery and SMS are not implemented. Deleting a rule removes its subscriptions; notification updates require Actualiser.
+Application subscriptions suppress forecast, AQI and UV in-app notifications; `COURRIEL` sends forecast, AQI and UV rule alerts through the configured SMTP relay. In the shared Compose stack, Mailpit captures these emails locally (see [Courriels d'alerte](#courriels-dalerte-en-développement)). `location.deleted` removes the deleted city's alert rules and public alert state; automatic Favorite alert activation, push delivery and SMS are not implemented. Deleting a rule removes its subscriptions; notification updates require Actualiser.
 
 Public city alerts (`alert.issued` / `alert.cancelled`) are generated from the same hourly forecast snapshot and consumed by MS1; see `RABBITMQ_EVENTS.md` for criteria and payloads.
 

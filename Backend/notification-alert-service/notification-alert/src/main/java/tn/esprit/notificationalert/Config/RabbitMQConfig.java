@@ -34,6 +34,12 @@ public class RabbitMQConfig {
     public static final String RESTRICTION_QUEUE =
             "ms5.irrigation.restriction.queue";
 
+    public static final String LOCATION_DELETED_KEY =
+            "location.deleted";
+
+    public static final String LOCATION_DELETED_QUEUE =
+            "ms5.location-deleted.queue";
+
     public static final String METEO_QUEUE =
             "notifications.meteo.actuelle";
 
@@ -88,6 +94,22 @@ public class RabbitMQConfig {
                 .bind(queue)
                 .to(exchange)
                 .with(RESTRICTION_KEY);
+    }
+
+    @Bean
+    public Queue locationDeletedQueue() {
+        return new Queue(LOCATION_DELETED_QUEUE, true);
+    }
+
+    @Bean
+    public Binding locationDeletedBinding(
+            @Qualifier("locationDeletedQueue") Queue queue,
+            @Qualifier("skycastExchange") TopicExchange exchange) {
+
+        return BindingBuilder
+                .bind(queue)
+                .to(exchange)
+                .with(LOCATION_DELETED_KEY);
     }
 
     @Bean
