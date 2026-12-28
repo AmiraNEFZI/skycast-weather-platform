@@ -21,6 +21,16 @@ describe('App', () => {
     expect(app).toBeTruthy();
   });
 
+  it('conserve l interface d administration par defaut sans tableau de bord MS3', () => {
+    const administration = routes.find((route) => route.path === 'administration');
+    const childPaths = (administration?.children ?? [])
+      .map((child) => child.path)
+      .filter((path): path is string => Boolean(path));
+
+    expect(String(administration?.loadComponent)).toContain('AdminShell');
+    expect(childPaths).toEqual(['catalogue', 'meteo', 'previsions', 'comptes', 'air-et-uv', 'irrigation']);
+  });
+
   it('ouvre le tableau de bord et permet de revenir depuis une adresse inconnue', async () => {
     const fixture = TestBed.createComponent(App);
     const router = TestBed.inject(Router);
