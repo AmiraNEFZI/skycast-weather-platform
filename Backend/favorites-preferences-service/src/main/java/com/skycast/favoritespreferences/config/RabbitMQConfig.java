@@ -5,6 +5,7 @@ import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.support.converter.JacksonJsonMessageConverter;
+import org.springframework.amqp.support.converter.JacksonJavaTypeMapper;
 import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -13,7 +14,7 @@ import org.springframework.context.annotation.Configuration;
  * Architecture evenementielle SkyCast (RabbitMQ) - cote MS4.
  *
  *  MS4 PRODUCER : publie "favorite.added" sur l'exchange skycast.events
- *  MS4 CONSUMER : ecoute ms4.alert-created.queue (routing key "alert.created", publie par MS5)
+ *  MS4 CONSUMER : ecoute ms4.alert-created.queue (routing key "alert.issued", publie par MS5)
  *  MS4 CONSUMER : ecoute ms4.location-deleted.queue (routing key "location.deleted", publie par MS1)
  *
  * Chaque microservice declare uniquement SA propre queue (celle qu'il consomme).
@@ -29,7 +30,7 @@ public class RabbitMQConfig {
     public static final String FAVORITE_ADDED_ROUTING_KEY = "favorite.added";
 
     // Evenement publie par MS5, consomme par MS4
-    public static final String ALERT_CREATED_ROUTING_KEY = "alert.created";
+    public static final String ALERT_CREATED_ROUTING_KEY = "alert.issued";
     public static final String ALERT_CREATED_QUEUE = "ms4.alert-created.queue";
 
     // Evenement publie par MS1, consomme par MS4
@@ -67,6 +68,10 @@ public class RabbitMQConfig {
      */
     @Bean
     public MessageConverter jsonMessageConverter() {
-        return new JacksonJsonMessageConverter();
+        // Team contract: always deserialize with MS4's own DTO, never the sender's __TypeId__.
+        var converter = new JacksonJsonMessageConverter();
+        converter.setTypePrecedence(JacksonJavaTypeMapper.TypePrecedence.INFERRED);
+        converter.setAlwaysConvertToInferredType(true);
+        return converter;
     }
 }

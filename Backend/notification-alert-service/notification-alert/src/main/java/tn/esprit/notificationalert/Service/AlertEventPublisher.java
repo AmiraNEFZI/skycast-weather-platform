@@ -8,12 +8,16 @@ import org.springframework.stereotype.Service;
 import tn.esprit.notificationalert.Config.RabbitMQConfig;
 import tn.esprit.notificationalert.event.AlertCancelledEvent;
 import tn.esprit.notificationalert.event.AlertIssuedEvent;
+import tn.esprit.notificationalert.event.NotificationProcessedEvent;
+
+import java.time.Instant;
 
 @Service
 public class AlertEventPublisher {
 
     public static final String ALERT_ISSUED_KEY = "alert.issued";
     public static final String ALERT_CANCELLED_KEY = "alert.cancelled";
+    public static final String NOTIFICATION_PROCESSED_KEY = "notification.processed";
 
     private static final Logger log =
             LoggerFactory.getLogger(AlertEventPublisher.class);
@@ -30,6 +34,13 @@ public class AlertEventPublisher {
 
     public boolean publier(AlertCancelledEvent event) {
         return publier(ALERT_CANCELLED_KEY, event);
+    }
+
+    public boolean publierTraitementNotification(
+            Long cityId, String villeId, String status) {
+        return publier(NOTIFICATION_PROCESSED_KEY,
+                new NotificationProcessedEvent(
+                        cityId, villeId, status, Instant.now()));
     }
 
     private boolean publier(String routingKey, Object event) {

@@ -158,7 +158,7 @@ import { Router } from '@angular/router';
         <div class="hero-content">
           <div class="hero-badge">
             <span class="badge-pulse"></span>
-            <span class="badge-label">⛅ Plateforme météo intelligente</span>
+            <span class="badge-label">🌟 Nouveau: Dashboard MS3 Admin</span>
           </div>
           
           <h2 class="hero-title">

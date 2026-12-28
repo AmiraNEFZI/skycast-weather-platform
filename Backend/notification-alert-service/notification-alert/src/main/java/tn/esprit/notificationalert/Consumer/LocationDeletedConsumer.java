@@ -6,6 +6,7 @@ import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
 import tn.esprit.notificationalert.Config.RabbitMQConfig;
+import tn.esprit.notificationalert.Service.AlertEventPublisher;
 import tn.esprit.notificationalert.Service.LocationDeletedService;
 import tn.esprit.notificationalert.event.LocationDeletedEvent;
 
@@ -16,9 +17,13 @@ public class LocationDeletedConsumer {
             LoggerFactory.getLogger(LocationDeletedConsumer.class);
 
     private final LocationDeletedService service;
+    private final AlertEventPublisher publisher;
 
-    public LocationDeletedConsumer(LocationDeletedService service) {
+    public LocationDeletedConsumer(
+            LocationDeletedService service,
+            AlertEventPublisher publisher) {
         this.service = service;
+        this.publisher = publisher;
     }
 
     @RabbitListener(queues = RabbitMQConfig.LOCATION_DELETED_QUEUE)
@@ -42,6 +47,10 @@ public class LocationDeletedConsumer {
                 event.cityName(),
                 resultat.reglesSupprimees(),
                 resultat.alertesPubliquesSupprimees());
+
+        // Réponse à MS1 sur la channel location.notifications (idempotente côté MS1).
+        publisher.publierTraitementNotification(
+                cityId, event.villeId(), "PROCESSED");
     }
 
     private Long resoudreCityId(LocationDeletedEvent event) {

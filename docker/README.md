@@ -10,7 +10,7 @@ Copier le modele et remplacer les mots de passe (lettres/chiffres uniquement, pa
 cp .env.example .env
 ```
 
-Renseigner aussi `MS5_DB_USERNAME` et `MS5_DB_PASSWORD` dans `.env` pour le profil `ms5` (si elles sont absentes, le compose retombe sur les identifiants PostgreSQL de MS1 pour ne pas casser les anciens `.env`).
+Renseigner aussi `MS5_DB_USERNAME`/`MS5_DB_PASSWORD` (profil `ms5`) et `MS7_DB_USERNAME`/`MS7_DB_PASSWORD` (profil `ms7`) dans `.env`. Si les identifiants MS5 sont absents, le compose retombe sur ceux de PostgreSQL MS1 pour ne pas casser les anciens `.env`.
 
 Pour le profil `ms6`, renseigner `INFLUXDB_ADMIN_USERNAME`, `INFLUXDB_ADMIN_PASSWORD`, `INFLUXDB_ORG`, `INFLUXDB_BUCKET` et `INFLUXDB_TOKEN` (token d'API InfluxDB). Options du planificateur : `MS6_SCHEDULER_ENABLED`, `MS6_SCHEDULER_CRON`, `MS6_SCHEDULER_CITY_IDS`.
 
@@ -104,7 +104,7 @@ Routes publiques via la Gateway : `GET /api/air-quality/current/{villeId}`, `GET
 
 ## 7. MS7 : historique meteo et analyse climatique (profil ms7)
 
-Le profil `ms7` lance `postgres-ms7` (base `skycast_history`, port hote `5434`, volume `ms7-postgres-data`) et `ms7-history` (port `9087`, nom Eureka `weather-history-service`). MS7 lit les villes et leurs coordonnees via MS1 (Eureka), importe l'historique depuis Open-Meteo Archive, stocke les observations dans PostgreSQL et consomme `location.deleted` via la queue durable `history.location.deleted.queue`.
+Le profil `ms7` lance `postgres-ms7` (base `skycast_history`, port hote `${MS7_POSTGRES_PORT:-5434}`, volume `ms7-postgres-data`) et `ms7-history` (port `9087`, nom Eureka `weather-history-service`). MS7 lit les villes et leurs coordonnees via MS1 (Eureka), importe l'historique depuis Open-Meteo Archive, stocke les observations dans PostgreSQL, interroge la meteo actuelle via MS3 si le profil `ms3` est actif et consomme `location.deleted` via la queue durable `history.location.deleted.queue`.
 
 ```bash
 docker compose --profile ms7 up -d --build
@@ -112,7 +112,15 @@ docker compose --profile ms7 up -d --build
 
 Routes via la Gateway : `GET /api/history/**` (jeton utilisateur requis), `POST/PUT/DELETE /api/history/**` (role `admin` requis). Exemples : `GET /api/history/cities/{villeId}/temperatures?from=2024-01-01&to=2024-12-31`, `GET /api/history/cities/{villeId}/stats?...`, `GET /api/history/cities/{villeId}/evolution?...&granularite=MONTH`, `GET /api/history/cities/{villeId}/climate-normals?...`, `GET /api/history/cities/{villeId}/records`, `GET /api/history/cities/{villeId}/indicators?...`, `GET /api/history/cities/{villeId}/export.csv`, `GET /api/history/imports?villeId=...`, `POST /api/history/import`, `POST /api/history/cities/{villeId}/sync-current` et `GET /api/history/cities/{villeId}/vs-current` (meteo actuelle via MS3 si le profil `ms3` est actif).
 
-## 8. Tout lancer en meme temps
+## 8. Tout lancer en meme temps (les 7 MS)
+
+Le profil `all` active tous les microservices et toutes les bases :
+
+```bash
+docker compose --profile all up -d --build
+```
+
+Equivalent avec les profils explicites (compatible avec les phases individuelles) :
 
 ```bash
 docker compose --profile amira --profile yassmin --profile ms3 --profile ms5 --profile ms6 --profile ms7 up -d --build
@@ -121,6 +129,8 @@ docker compose --profile amira --profile yassmin --profile ms3 --profile ms5 --p
 Les volumes (`postgres-data`, `mysql-data`, `mongo-data`, `ms3-mongo-data`, `ms5-postgres-data`, `ms7-postgres-data`, `influxdb-data`, `keycloak-data`) sont conserves entre les phases. Pour repartir de zero :
 
 ```bash
+docker compose --profile all down -v
+# ou avec les profils explicites :
 docker compose --profile amira --profile yassmin --profile ms3 --profile ms5 --profile ms6 --profile ms7 down -v
 ```
 

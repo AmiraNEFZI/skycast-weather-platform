@@ -45,6 +45,7 @@ public class AdminService {
 
     public Page<AdminActiviteDto> getAllActivities(
             String villeId, String utilisateurId, TypeActivite type, VerdictActivite verdict,
+            StatutModeration statutModeration,
             LocalDate dateDebut, LocalDate dateFin, String search,
             int page, int size, String sortBy, String sortDir) {
 
@@ -62,6 +63,9 @@ public class AdminService {
         }
         if (verdict != null) {
             criteriaList.add(Criteria.where("verdict").is(verdict));
+        }
+        if (statutModeration != null) {
+            criteriaList.add(Criteria.where("statutModeration").is(statutModeration));
         }
         if (dateDebut != null && dateFin != null) {
             criteriaList.add(Criteria.where("dateActivite").gte(dateDebut).lte(dateFin));

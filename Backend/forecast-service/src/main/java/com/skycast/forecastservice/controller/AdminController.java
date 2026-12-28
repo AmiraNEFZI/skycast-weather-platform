@@ -50,6 +50,7 @@ public class AdminController {
             @RequestParam(required = false) String utilisateurId,
             @RequestParam(required = false) TypeActivite type,
             @RequestParam(required = false) VerdictActivite verdict,
+            @RequestParam(required = false) StatutModeration statutModeration,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateDebut,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFin,
             @RequestParam(required = false) String search,
@@ -59,7 +60,7 @@ public class AdminController {
             @RequestParam(defaultValue = "desc") String sortDir) {
 
         var result = adminService.getAllActivities(
-                villeId, utilisateurId, type, verdict, dateDebut, dateFin, search,
+                villeId, utilisateurId, type, verdict, statutModeration, dateDebut, dateFin, search,
                 page, size, sortBy, sortDir
         );
         return ResponseEntity.ok(PageResponseDto.of(result));

@@ -1,12 +1,76 @@
-# SkyCast : MS4 (favorites-preferences-service) et tout ce dont il a besoin.
-#   docker compose up -d   (fichier genere par docker/generer-killercoda.sh)
-# Avant le premier lancement : copier .env.example en .env et remplir les mots de passe.
+# SkyCast : plateforme Docker complete.
+# Chaque microservice et chaque outil (bases, RabbitMQ, Keycloak, Eureka, Gateway) a son conteneur.
+#
+# Profils disponibles pour les phases de test :
+#   Phase 1 (MS1 + MS2, Ahmed + Amira) :
+#       docker compose --profile amira up -d
+#   Phase 2 (MS1 + MS4, Ahmed + Yassmin) :
+#       docker compose --profile amira down
+#       docker compose --profile yassmin up -d
+#   Phase 3 (MS5 : notifications et alertes) :
+#       docker compose --profile ms5 up -d
+#
+#   MS3 (previsions meteo) :
+#       docker compose --profile ms3 up -d
+#
+#   MS6 (qualite de l'air et UV) :
+#       docker compose --profile ms6 up -d
+#
+#   MS7 (historique meteo et analyse climatique) :
+#       docker compose --profile ms7 up -d
+#
+# Tout lancer en meme temps (MS1 + MS2 + MS3 + MS4 + MS5 + MS6 + MS7 + infra) :
+#       docker compose --profile all up -d
+#   ou avec les profils explicites :
+#       docker compose --profile amira --profile yassmin --profile ms3 --profile ms5 --profile ms6 --profile ms7 up -d
+#
+# Avant le premier lancement : copier .env.example en .env et remplir les mots de passe,
+# y compris MS5_DB_USERNAME/MS5_DB_PASSWORD (profil ms5), MS7_DB_USERNAME/MS7_DB_PASSWORD
+# (profil ms7) et INFLUXDB_TOKEN/INFLUXDB_ADMIN_PASSWORD (profil ms6).
 # Les images sont nommees <compte Docker Hub>/skycast-...:1.0
 name: skycast
 
 services:
-  # ---------- Infrastructure ----------
-  mongodb:
+  # ---------- Infrastructure commune ----------
+  postgres:                # base de MS1
+    image: postgres:16-alpine
+    container_name: skycast-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: skycast_location
+      POSTGRES_USER: ${POSTGRES_USER:?Copier .env.example en .env puis remplir}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copier .env.example en .env puis remplir}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d skycast_location"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mysql:                   # base de MS2 (profil amira)
+    profiles: ["amira", "all"]
+    image: mysql:8.4
+    container_name: skycast-mysql
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    ports:
+      - "${MYSQL_HOST_PORT:-3307}:3306"   # 3306 est souvent deja pris par MySQL en local
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Copier .env.example en .env puis remplir}
+      MYSQL_ROOT_HOST: "%"
+      MYSQL_DATABASE: skycast_irrigation
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  mongodb:                 # base de MS4 (profil yassmin)
+    profiles: ["yassmin", "all"]
     image: mongo:7
     container_name: skycast-mongodb
     command: ["--wiredTigerCacheSizeGB", "0.25"]
@@ -23,43 +87,138 @@ services:
       timeout: 10s
       retries: 10
 
+  mongodb-ms3:            # base de MS3 (profil ms3)
+    profiles: ["ms3", "all"]
+    image: mongo:7
+    container_name: skycast-ms3-mongodb
+    command: ["--wiredTigerCacheSizeGB", "0.25"]
+    ports:
+      - "27019:27017"      # dedie a MS3 pour ne pas partager la base de MS4
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USERNAME:?Copier .env.example en .env puis remplir}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Copier .env.example en .env puis remplir}
+    volumes:
+      - ms3-mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
   rabbitmq:
     image: rabbitmq:3.13-management-alpine
     container_name: skycast-rabbitmq
     ports:
       - "5673:5672"        # 5672 / 15672 sont souvent deja pris par RabbitMQ en local
       - "15673:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:?Copier .env.example en .env puis remplir}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?Copier .env.example en .env puis remplir}
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
       timeout: 10s
       retries: 12
 
-  postgres:                # base de MS1
+  postgres-ms5:
+    profiles: ["ms5", "all"]
     image: postgres:16-alpine
-    container_name: skycast-postgres
+    container_name: skycast-ms5-postgres
+    ports:
+      - "5436:5432"
     environment:
-      POSTGRES_DB: skycast_location
-      POSTGRES_USER: ${POSTGRES_USER:?Copier .env.example en .env puis remplir}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copier .env.example en .env puis remplir}
+      POSTGRES_DB: notifications_db
+      # Repli sur les identifiants PostgreSQL MS1 pour ne pas casser les anciens .env.
+      POSTGRES_USER: ${MS5_DB_USERNAME:-${POSTGRES_USER}}
+      POSTGRES_PASSWORD: ${MS5_DB_PASSWORD:-${POSTGRES_PASSWORD}}
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - ms5-postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d skycast_location"]
+      test: ["CMD-SHELL", "pg_isready -U $${MS5_DB_USERNAME:-$${POSTGRES_USER}} -d notifications_db"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 12
+
+  postgres-ms7:            # base de MS7 (profil ms7)
+    profiles: ["ms7", "all"]
+    image: postgres:16-alpine
+    container_name: skycast-ms7-postgres
+    ports:
+      - "${MS7_POSTGRES_PORT:-5434}:5432"
+    environment:
+      POSTGRES_DB: skycast_history
+      # Repli sur les identifiants PostgreSQL MS1 pour ne pas casser les anciens .env.
+      POSTGRES_USER: ${MS7_DB_USERNAME:-weather_user}
+      POSTGRES_PASSWORD: ${MS7_DB_PASSWORD:-${POSTGRES_PASSWORD}}
+    volumes:
+      - ms7-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d skycast_history"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+
+  mailpit:                 # capture des courriels d'alerte MS5 (profil ms5)
+    profiles: ["ms5", "all"]
+    image: axllent/mailpit:v1.21
+    container_name: skycast-mailpit
+    ports:
+      - "1025:1025"        # SMTP pour MS5 lance hors Docker
+      - "8025:8025"        # interface web de consultation
+    environment:
+      MP_MAX_MESSAGES: 500
+
+  influxdb:                # base de MS6 (profil ms6)
+    profiles: ["ms6", "all"]
+    image: influxdb:2.7-alpine
+    container_name: skycast-influxdb
+    ports:
+      - "8088:8086"      # 8088 en local pour le dev MS6 ; 8086 est le port interne InfluxDB
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: ${INFLUXDB_ADMIN_USERNAME:-skycast}
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUXDB_ADMIN_PASSWORD:?Copier .env.example en .env puis remplir}
+      DOCKER_INFLUXDB_INIT_ORG: ${INFLUXDB_ORG:-skycast}
+      DOCKER_INFLUXDB_INIT_BUCKET: ${INFLUXDB_BUCKET:-air_quality_uv}
+      DOCKER_INFLUXDB_INIT_RETENTION: 30d
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUXDB_TOKEN:?Copier .env.example en .env puis remplir}
+    volumes:
+      - influxdb-data:/var/lib/influxdb2
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  rabbitmq-policies:
+    # Installe les politiques DLQ/retention MS5 sur le broker (profil ms5).
+    profiles: ["ms5", "all"]
+    image: curlimages/curl:8.11.0
+    container_name: skycast-ms5-rabbitmq-policies
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+    volumes:
+      - ./docker/rabbitmq/install-ms5-policies.sh:/install-ms5-policies.sh:ro
+    entrypoint: ["/bin/sh", "/install-ms5-policies.sh"]
+    restart: "no"
 
   keycloak:
     image: ${DOCKERHUB_USER:-dockeryassm}/skycast-keycloak:1.0
     container_name: skycast-keycloak
     command: start-dev --import-realm
     ports:
-      - "8080:8080"
+      - "${KEYCLOAK_HTTP_PORT:-8080}:8080"   # 8080 par defaut ; mettre 8180 si 8080 est deja pris
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:?Copier .env.example en .env puis remplir}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Copier .env.example en .env puis remplir}
       KC_HOSTNAME_STRICT: "false"
+      KC_HOSTNAME: http://localhost:${KEYCLOAK_HTTP_PORT:-8080}
       JAVA_OPTS_KC_HEAP: "-Xms128m -Xmx512m"
     volumes:
       - keycloak-data:/opt/keycloak/data/h2
@@ -70,7 +229,6 @@ services:
       retries: 10
       start_period: 300s
 
-  # ---------- Microservices ----------
   eureka-server:
     image: ${DOCKERHUB_USER:-dockeryassm}/skycast-eureka:1.0
     container_name: skycast-eureka
@@ -78,6 +236,10 @@ services:
       - "8761:8761"
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx256m"
+      # Decouverte rapide en Docker : le registre est relu toutes les secondes
+      EUREKA_SERVER_ENABLE_SELF_PRESERVATION: "false"
+      EUREKA_SERVER_RESPONSE_CACHE_UPDATE_INTERVAL_MS: "1000"
+      EUREKA_SERVER_USE_READ_ONLY_RESPONSE_CACHE: "false"
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8761/"]
       interval: 10s
@@ -85,6 +247,7 @@ services:
       retries: 10
       start_period: 180s
 
+  # ---------- MS1 : Location & Geocoding (Ahmed, present dans les 2 phases) ----------
   ms1-location:
     image: ${DOCKERHUB_USER:-dockeryassm}/skycast-ms1-location:1.0
     container_name: skycast-ms1
@@ -97,13 +260,20 @@ services:
         condition: service_healthy
       eureka-server:
         condition: service_healthy
+      keycloak:
+        condition: service_healthy
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx256m"
       DB_URL: jdbc:postgresql://postgres:5432/skycast_location
       DB_USERNAME: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}
-      RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: "5672"
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_DEFAULT_USER}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS}
       EUREKA_URL: http://eureka-server:8761/eureka/
+      EUREKA_CLIENT_REGISTRY_FETCH_INTERVAL_SECONDS: "5"
+      KEYCLOAK_ISSUER_URI: http://localhost:${KEYCLOAK_HTTP_PORT:-8080}/realms/SkyCast
       KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/SkyCast/protocol/openid-connect/certs
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/cities/nearby?latitude=36.8&longitude=10.2"]
@@ -112,7 +282,90 @@ services:
       retries: 10
       start_period: 240s
 
+  # ---------- MS3 : Previsions meteo (Ilef, profil ms3) ----------
+  ms3-forecast:
+    profiles: ["ms3", "all"]
+    image: ${DOCKERHUB_USER:-dockeryassm}/skycast-ms3-forecast:1.0
+    container_name: skycast-ms3
+    ports:
+      - "8033:8033"
+    depends_on:
+      mongodb-ms3:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      ms1-location:        # MS3 verifie les villes et recupere leurs coordonnees via MS1
+        condition: service_healthy
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx256m"
+      MONGODB_URI: mongodb://${MONGO_ROOT_USERNAME}:${MONGO_ROOT_PASSWORD}@mongodb-ms3:27017/forecast_db?authSource=admin
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USERNAME: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS}
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      EUREKA_CLIENT_REGISTRY_FETCH_INTERVAL_SECONDS: "5"
+      KEYCLOAK_ISSUER_URI: http://localhost:${KEYCLOAK_HTTP_PORT:-8080}/realms/SkyCast
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/SkyCast/protocol/openid-connect/certs
+      APP_DEMO_DATA_AUTO_SYNC: ${MS3_AUTO_SYNC:-true}
+      APP_SCHEDULER_SYNC_ENABLED: ${MS3_SCHEDULER_ENABLED:-true}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8033/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 240s
+
+  # ---------- MS2 : Irrigation (Amira, profil amira) ----------
+  ms2-irrigation:
+    profiles: ["amira", "all"]
+    image: ${DOCKERHUB_USER:-dockeryassm}/skycast-ms2-irrigation:1.0
+    container_name: skycast-ms2
+    ports:
+      - "9082:9082"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      ms1-location:        # demarrage l'un apres l'autre : moins de RAM/CPU d'un coup
+        condition: service_healthy
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx256m"
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/skycast_irrigation?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: "5672"
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_DEFAULT_USER}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS}
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      EUREKA_CLIENT_REGISTRY_FETCH_INTERVAL_SECONDS: "5"
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://localhost:${KEYCLOAK_HTTP_PORT:-8080}/realms/SkyCast
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/SkyCast/protocol/openid-connect/certs
+      IRRIGATION_SEED_ENABLED: ${MS2_SEED_ENABLED:-false}
+      IRRIGATION_SEED_OWNER_ID: ${MS2_SEED_OWNER_ID:-demo-farmer}
+      IRRIGATION_SEED_OWNER_NAME: ${MS2_SEED_OWNER_NAME:-Agriculteur demo}
+      IRRIGATION_SEED_CITY_IDS: ${MS2_SEED_CITY_IDS:-1,2,3,4}
+      MS1_VERIFICATION_ENABLED: ${MS2_MS1_VERIFICATION_ENABLED:-false}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9082/api/irrigation/instance"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 240s
+
+  # ---------- MS4 : Favorites & Preferences (Yassmin, profil yassmin) ----------
   ms4-favorites:
+    profiles: ["yassmin", "all"]
     image: ${DOCKERHUB_USER:-dockeryassm}/skycast-ms4-favorites:1.0
     container_name: skycast-ms4
     ports:
@@ -124,20 +377,176 @@ services:
         condition: service_healthy
       eureka-server:
         condition: service_healthy
+      keycloak:
+        condition: service_healthy
       ms1-location:        # demarrage l'un apres l'autre : moins de RAM/CPU d'un coup
         condition: service_healthy
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx256m"
+      # MS4 lit ${MONGODB_URI} dans application.properties (spring.mongodb.uri)
+      MONGODB_URI: mongodb://${MONGO_ROOT_USERNAME}:${MONGO_ROOT_PASSWORD}@mongodb:27017/skycast_favorites?authSource=admin
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: "5672"
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_DEFAULT_USER}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS}
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
+      EUREKA_CLIENT_REGISTRY_FETCH_INTERVAL_SECONDS: "5"
+      # Les cles sont lues par le reseau Docker ; l'issuer reste celui ecrit dans les tokens
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://localhost:${KEYCLOAK_HTTP_PORT:-8080}/realms/SkyCast
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/SkyCast/protocol/openid-connect/certs
+
+  # ---------- MS5 : Notifications et alertes (Aziz) ----------
+  ms5-notifications:
+    profiles: ["ms5", "all"]
+    image: ${DOCKERHUB_USER:-local}/skycast-ms5-notifications:local
+    container_name: skycast-ms5
+    ports:
+      - "8095:8095"
+    depends_on:
+      postgres-ms5:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      rabbitmq-policies:
+        condition: service_completed_successfully
+      eureka-server:
+        condition: service_healthy
       keycloak:
+        condition: service_healthy
+      ms3-forecast:        # attend MS3 seulement quand le profil ms3 est active
+        condition: service_healthy
+        required: false
+      mailpit:             # capture SMTP locale pour MAIL_ENABLED=true
         condition: service_started
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx256m"
-      # Spring Boot 4 : la propriete s'appelle spring.mongodb.uri
-      SPRING_MONGODB_URI: mongodb://${MONGO_ROOT_USERNAME}:${MONGO_ROOT_PASSWORD}@mongodb:27017/skycast_favorites?authSource=admin
-      SPRING_RABBITMQ_HOST: rabbitmq
-      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
-      # Les cles sont lues par le reseau Docker ; l'issuer reste celui ecrit dans les tokens
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://localhost:8080/realms/SkyCast
+      SERVER_PORT: "8095"
+      # forecast-rest consomme previsions.actualisees via le MS3. Utiliser
+      # MS5_SPRING_PROFILES_ACTIVE=local,forecast-fixtures pour les fixtures ville 1.
+      SPRING_PROFILES_ACTIVE: ${MS5_SPRING_PROFILES_ACTIVE:-local,forecast-rest}
+      DB_URL: jdbc:postgresql://postgres-ms5:5432/notifications_db
+      DB_USERNAME: ${MS5_DB_USERNAME:-${POSTGRES_USER}}
+      DB_PASSWORD: ${MS5_DB_PASSWORD:-${POSTGRES_PASSWORD}}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USERNAME: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS}
+      RABBITMQ_VHOST: /
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      KEYCLOAK_ISSUER_URI: http://localhost:${KEYCLOAK_HTTP_PORT:-8080}/realms/SkyCast
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/SkyCast/protocol/openid-connect/certs
+      # Courriels d'alerte via Mailpit par defaut dans la stack ; surcharger dans .env pour SendGrid.
+      MAIL_ENABLED: ${MAIL_ENABLED:-true}
+      MAIL_HOST: ${MAIL_HOST:-mailpit}
+      MAIL_PORT: ${MAIL_PORT:-1025}
+      MAIL_FROM: ${MAIL_FROM:-no-reply@skycast.local}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_SMTP_AUTH: ${MAIL_SMTP_AUTH:-false}
+      MAIL_SMTP_STARTTLS: ${MAIL_SMTP_STARTTLS:-false}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8095/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 240s
+    restart: on-failure
 
+  # ---------- MS6 : Qualite de l'air et UV (Yassine, profil ms6) ----------
+  ms6-air-quality:
+    profiles: ["ms6", "all"]
+    image: ${DOCKERHUB_USER:-local}/skycast-ms6-air-quality:local
+    container_name: skycast-ms6
+    ports:
+      - "8086:8086"
+    depends_on:
+      influxdb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      ms1-location:        # MS6 lit les coordonnees des villes via MS1
+        condition: service_healthy
+      ms5-notifications:   # attend MS5 (et sa queue air-quality) seulement si le profil ms5 est actif
+        condition: service_healthy
+        required: false
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx256m"
+      SERVER_PORT: "8086"
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      EUREKA_CLIENT_REGISTRY_FETCH_INTERVAL_SECONDS: "5"
+      INFLUXDB_URL: http://influxdb:8086
+      INFLUXDB_TOKEN: ${INFLUXDB_TOKEN:?Copier .env.example en .env puis remplir}
+      INFLUXDB_ORG: ${INFLUXDB_ORG:-skycast}
+      INFLUXDB_BUCKET: ${INFLUXDB_BUCKET:-air_quality_uv}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USERNAME: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS}
+      KEYCLOAK_ISSUER_URI: http://localhost:${KEYCLOAK_HTTP_PORT:-8080}/realms/SkyCast
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/SkyCast/protocol/openid-connect/certs
+      AIR_QUALITY_SCHEDULER_ENABLED: ${MS6_SCHEDULER_ENABLED:-true}
+      AIR_QUALITY_SCHEDULER_CRON: "${MS6_SCHEDULER_CRON:-0 5 * * * *}"
+      AIR_QUALITY_SCHEDULER_CITY_IDS: ${MS6_SCHEDULER_CITY_IDS:-1}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8086/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 240s
+    restart: on-failure
+
+  # ---------- MS7 : Historique meteo et analyse climatique (profil ms7) ----------
+  ms7-history:
+    profiles: ["ms7", "all"]
+    image: ${DOCKERHUB_USER:-local}/skycast-ms7-history:local
+    container_name: skycast-ms7
+    ports:
+      - "9087:9087"
+    depends_on:
+      postgres-ms7:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      ms1-location:        # MS7 verifie les villes et recupere leurs coordonnees via MS1
+        condition: service_healthy
+      ms3-forecast:        # MS7 utilise la meteo actuelle de MS3 si le profil ms3 est actif
+        condition: service_healthy
+        required: false
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx256m"
+      SERVER_PORT: "9087"
+      DB_URL: jdbc:postgresql://postgres-ms7:5432/skycast_history
+      DB_USERNAME: ${MS7_DB_USERNAME:-weather_user}
+      DB_PASSWORD: ${MS7_DB_PASSWORD:-${POSTGRES_PASSWORD}}
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      EUREKA_CLIENT_REGISTRY_FETCH_INTERVAL_SECONDS: "5"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USERNAME: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS}
+      KEYCLOAK_ISSUER_URI: http://localhost:${KEYCLOAK_HTTP_PORT:-8080}/realms/SkyCast
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/SkyCast/protocol/openid-connect/certs
+      MS1_VERIFICATION_ENABLED: ${MS7_MS1_VERIFICATION_ENABLED:-true}
+      OPENMETEO_ARCHIVE_URL: ${MS7_OPENMETEO_ARCHIVE_URL:-https://archive-api.open-meteo.com/v1/archive}
+      OPENMETEO_ARCHIVE_MAX_DAYS: ${MS7_OPENMETEO_MAX_DAYS:-366}
+      SECURITY_ENABLED: ${MS7_SECURITY_ENABLED:-true}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9087/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 240s
+    restart: on-failure
+
+  # ---------- Passerelle + site web (communs a toutes les phases) ----------
   api-gateway:
     image: ${DOCKERHUB_USER:-dockeryassm}/skycast-gateway:1.0
     container_name: skycast-gateway
@@ -146,16 +555,33 @@ services:
     depends_on:
       eureka-server:
         condition: service_healthy
-      ms4-favorites:
+      keycloak:
+        condition: service_healthy
+      ms1-location:
         condition: service_healthy
     environment:
       JAVA_TOOL_OPTIONS: "-Xmx256m"
       EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://localhost:8080/realms/SkyCast
+      EUREKA_CLIENT_REGISTRY_FETCH_INTERVAL_SECONDS: "5"
+      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://localhost:${KEYCLOAK_HTTP_PORT:-8080}/realms/SkyCast
       SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/SkyCast/protocol/openid-connect/certs
 
+  frontend:
+    image: ${DOCKERHUB_USER:-dockeryassm}/skycast-frontend:1.0
+    container_name: skycast-frontend
+    ports:
+      - "4200:80"          # 4200 obligatoire : adresse autorisee par Keycloak et la Gateway
+    depends_on:
+      api-gateway:
+        condition: service_started
+
 volumes:
-  mongo-data:
   postgres-data:
+  ms5-postgres-data:
+  ms7-postgres-data:
+  influxdb-data:
+  mysql-data:
+  mongo-data:
+  ms3-mongo-data:
   keycloak-data:

@@ -44,7 +44,7 @@ public class Favorite {
     
     private LocalDateTime createdAt;
 
-    // Rempli de facon asynchrone quand MS5 publie "alert.created"
+    // Rempli de facon asynchrone quand MS5 publie "alert.issued"
     @Builder.Default
     private Boolean alertsEnabled = false;
 
