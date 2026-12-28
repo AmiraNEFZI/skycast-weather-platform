@@ -380,6 +380,57 @@ describe('HistoryPage — MS7', () => {
     expect(refreshed).toContain('Aucune observation sur cette période');
   });
 
+  it('affiche des états vides, pas des erreurs, quand l’historique manque pour comparer', async () => {
+    api.getVsCurrent.mockReturnValueOnce(throwError(() => new ApiError('Aucune donnée historique pour ce jour', 400)));
+    api.comparePeriods.mockReturnValueOnce(throwError(() => new ApiError('Données insuffisantes pour la comparaison', 400)));
+
+    const { fixture } = mount({ role: 'user', accountId: 'user-1', name: 'Amel' });
+    await settle(fixture);
+
+    const element = fixture.nativeElement as HTMLElement;
+    const compareTab = [...element.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+      .find((tab) => tab.textContent?.includes('Comparaison'));
+    compareTab?.click();
+    await settle(fixture);
+
+    let text = element.textContent ?? '';
+    expect(text).toContain('Aucune moyenne historique pour ce jour.');
+    expect(text).not.toContain('La comparaison avec la météo actuelle est indisponible.');
+
+    const page = fixture.componentInstance as unknown as PageInternals;
+    const period = periodForPreset('30d');
+    page.compareForm.setValue({
+      periodAFrom: period.from,
+      periodATo: period.to,
+      periodBFrom: period.from,
+      periodBTo: period.to,
+    });
+    page.compare();
+    await settle(fixture);
+
+    text = element.textContent ?? '';
+    expect(text).toContain('Données insuffisantes pour cette comparaison.');
+    expect(text).not.toContain('Impossible de comparer ces périodes');
+  });
+
+  it('oriente l’administrateur vers l’import quand la ville n’a aucune donnée', async () => {
+    api.getStats.mockReturnValueOnce(throwError(() => new ApiError('Aucune observation pour la ville', 404)));
+    api.getEvolution.mockReturnValueOnce(throwError(() => new ApiError('Aucune observation pour la ville', 404)));
+
+    const { fixture } = mount({ role: 'admin', accountId: 'admin-1', name: 'Lina' });
+    await settle(fixture);
+
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.textContent).toContain('Aucune donnée historique pour Tunis');
+    expect(element.textContent).toContain('Ouvrir l’administration');
+
+    element.querySelector<HTMLButtonElement>('.empty-history button')?.click();
+    await settle(fixture);
+
+    expect(api.getImports).toHaveBeenCalledWith(city.id, undefined, 0, 10);
+    expect(element.textContent).toContain('Journal des imports');
+  });
+
   it('charge la climatologie, les records et les indicateurs à la demande', async () => {
     const { fixture } = mount({ role: 'user', accountId: 'user-1', name: 'Amel' });
     await settle(fixture);

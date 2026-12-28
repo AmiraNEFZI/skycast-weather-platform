@@ -108,3 +108,17 @@ export function nullOnNotFound<T>(): (source: Observable<T>) => Observable<T | n
     return throwError(() => error);
   }));
 }
+
+/**
+ * Certaines analyses MS7 répondent 400 quand l'historique est vide ou trop court
+ * (comparaison de périodes, historique vs météo actuelle). Ce n'est pas une panne :
+ * l'interface doit afficher un état vide plutôt qu'une erreur.
+ */
+export function nullOnMissingHistory<T>(): (source: Observable<T>) => Observable<T | null> {
+  return (source) => source.pipe(catchError((error: unknown) => {
+    if (error instanceof ApiError && (error.status === 400 || error.status === 404)) {
+      return of<T | null>(null);
+    }
+    return throwError(() => error);
+  }));
+}

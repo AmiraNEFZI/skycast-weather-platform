@@ -22,6 +22,7 @@ import {
   formatShortDate,
   granularityLabels,
   HistoryPeriod,
+  nullOnMissingHistory,
   nullOnNotFound,
   parseOptionalNumber,
   periodForPreset,
@@ -107,6 +108,24 @@ const granularities: readonly Granularite[] = ['DAY', 'WEEK', 'MONTH'];
               </div>
               @if (periodError()) { <p class="error-text period-error" role="alert">{{ periodError() }}</p> }
             </section>
+
+            @if (effectiveTab() === 'overview' && stats.state().status === 'empty') {
+              <section class="card empty-history">
+                <div>
+                  <h2>Aucune donnée historique pour {{ city.name }}</h2>
+                  <p class="muted">
+                    @if (isAdmin()) {
+                      Importez une période depuis Open-Meteo pour remplir les statistiques, le climat et les comparaisons.
+                    } @else {
+                      Un administrateur doit importer ou saisir des observations pour cette ville avant de pouvoir afficher l’historique.
+                    }
+                  </p>
+                </div>
+                @if (isAdmin()) {
+                  <button type="button" class="button" (click)="tab.set('admin')">Ouvrir l’administration</button>
+                }
+              </section>
+            }
 
             <div class="history-tabs" role="tablist" aria-label="Sections de l’historique">
               @for (item of visibleTabs(); track item.id) {
@@ -684,6 +703,9 @@ const granularities: readonly Granularite[] = ['DAY', 'WEEK', 'MONTH'];
     .period-controls label, .form-grid label, .compare-form label { display: grid; gap: .25rem; font-size: .875rem; }
     .period-presets { display: flex; flex-wrap: wrap; gap: .4rem; }
     .period-error { flex-basis: 100%; margin: 0; }
+    .empty-history { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; }
+    .empty-history h2 { margin-bottom: .2rem; }
+    .empty-history p { margin: 0; }
     .history-tabs { display: flex; flex-wrap: wrap; gap: .4rem; }
     .tab-button { padding: .55rem .9rem; border: 1px solid var(--line); border-radius: 999px;
       background: var(--surface); color: var(--text); font-weight: 650; cursor: pointer; }
@@ -819,7 +841,7 @@ export class HistoryPage {
     : of(null));
 
   protected readonly vsCurrent = remoteContent(this.compareCurrentKey, (key) => key
-    ? this.api.getVsCurrent(key.cityId).pipe(nullOnNotFound())
+    ? this.api.getVsCurrent(key.cityId).pipe(nullOnMissingHistory())
     : of(null));
 
   protected readonly observations = remoteContent(
@@ -929,7 +951,7 @@ export class HistoryPage {
     }),
     (key) => key
       ? this.api.comparePeriods(key.cityId, key.periodAFrom, key.periodATo, key.periodBFrom, key.periodBTo)
-        .pipe(nullOnNotFound())
+        .pipe(nullOnMissingHistory())
       : of(null),
   );
 
