@@ -6,10 +6,34 @@ Service d'historique météo et d'analyse climatique pour la plateforme SkyCast.
 
 MS7 permet de :
 - Stocker et gérer des observations météorologiques historiques par ville et date
-- Importer automatiquement des données depuis Open-Meteo Archive
-- Calculer des statistiques et tendances climatiques (températures, précipitations, vent)
+- Importer automatiquement des données depuis Open-Meteo Archive et journaliser chaque import (audit, succès/échec)
+- Calculer des statistiques, séries (températures, pluie, vent) et évolutions agrégées par jour, semaine ISO ou mois
+- Établir des normales mensuelles (climatologie), des records absolus et des indicateurs agro-climatiques (jours chauds, gel, pluies intenses, sécheresses, vagues de chaleur, degrés-jours de croissance base 10)
 - Comparer des périodes (ex: hiver 2023 vs hiver 2024)
-- Comparer l'historique avec la météo actuelle (via MS3)
+- Comparer l'historique avec la météo actuelle (via MS3) et capturer la météo courante MS3 comme observation du jour (`sync-current`)
+- Exporter l'historique d'une ville au format CSV
+
+## Endpoints principaux
+
+Préfixe : `/api/history` (GET : utilisateur authentifié ; POST/PUT/DELETE : rôle `admin`).
+
+| Méthode | Endpoint | Rôle |
+|---|---|---|
+| GET | `/observations`, `/observations/{id}` | Liste filtrée/paginée et détail |
+| POST/PUT/DELETE | `/observations`, `/observations/{id}` | CRUD admin (doublon ville+date → `409`) |
+| DELETE | `/observations?villeId=` | Suppression de tout l'historique d'une ville |
+| POST | `/import` | Import Open-Meteo Archive |
+| GET | `/imports`, `/imports/{id}` | Journal d'audit des imports (filtres `villeId`, `statut`, chevauchement `from`/`to`) |
+| GET | `/cities/{villeId}/temperatures`, `/rain`, `/wind` | Séries quotidiennes |
+| GET | `/cities/{villeId}/stats` | Statistiques agrégées |
+| GET | `/cities/{villeId}/compare` | Comparaison de deux périodes |
+| GET | `/cities/{villeId}/vs-current` | Historique vs météo actuelle MS3 |
+| GET | `/cities/{villeId}/evolution?from=&to=&granularite=DAY\|WEEK\|MONTH` | Évolution agrégée |
+| GET | `/cities/{villeId}/climate-normals?from=&to=` | Normales mensuelles (12 mois) |
+| GET | `/cities/{villeId}/records` | Records absolus sur tout l'historique |
+| GET | `/cities/{villeId}/indicators?from=&to=` | Indicateurs agro-climatiques |
+| GET | `/cities/{villeId}/export.csv?from=&to=` | Export CSV (bornes optionnelles) |
+| POST | `/cities/{villeId}/sync-current` | Capture admin de la météo MS3 dans l'observation du jour |
 
 ## Port et nom Eureka
 
@@ -132,6 +156,27 @@ Invoke-RestMethod -Uri "http://localhost:9087/api/history/cities/6/temperatures?
 
 ```powershell
 Invoke-RestMethod -Uri "http://localhost:9087/api/history/observations?villeId=6&from=2024-12-01&to=2024-12-31&page=0&size=10"
+```
+
+### Analyser le climat et exporter
+
+```powershell
+# Évolution mensuelle d'une année
+Invoke-RestMethod -Uri "http://localhost:9087/api/history/cities/6/evolution?from=2024-01-01&to=2024-12-31&granularite=MONTH"
+
+# Normales mensuelles sur plusieurs années
+Invoke-RestMethod -Uri "http://localhost:9087/api/history/cities/6/climate-normals?from=2015-01-01&to=2024-12-31"
+
+# Records absolus et indicateurs agro-climatiques
+Invoke-RestMethod -Uri "http://localhost:9087/api/history/cities/6/records"
+Invoke-RestMethod -Uri "http://localhost:9087/api/history/cities/6/indicators?from=2024-01-01&to=2024-12-31"
+
+# Journal des imports (filtres optionnels villeId, statut, from, to)
+Invoke-RestMethod -Uri "http://localhost:9087/api/history/imports?villeId=6&statut=SUCCESS&page=0&size=10"
+
+# Export CSV et capture de la météo actuelle MS3 (admin)
+Invoke-WebRequest -Uri "http://localhost:9087/api/history/cities/6/export.csv" -OutFile "historique-6.csv"
+Invoke-RestMethod -Uri "http://localhost:9087/api/history/cities/6/sync-current" -Method POST
 ```
 
 ## Documentation complète

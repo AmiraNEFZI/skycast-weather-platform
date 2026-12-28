@@ -1,26 +1,37 @@
 package tn.esprit.weatherhistory.service;
 
 import feign.FeignException;
+import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClientException;
 import tn.esprit.weatherhistory.client.LocationClient;
 import tn.esprit.weatherhistory.client.OpenMeteoArchiveClient;
 import tn.esprit.weatherhistory.client.dto.CityDto;
 import tn.esprit.weatherhistory.client.dto.OpenMeteoArchiveResponse;
+import tn.esprit.weatherhistory.dto.ImportLogResponse;
 import tn.esprit.weatherhistory.dto.ImportRequest;
 import tn.esprit.weatherhistory.dto.ImportResponse;
 import tn.esprit.weatherhistory.entity.ImportLog;
 import tn.esprit.weatherhistory.entity.ImportLog.StatutImport;
 import tn.esprit.weatherhistory.entity.ObservationMeteo;
 import tn.esprit.weatherhistory.entity.ObservationMeteo.SourceDonnees;
+import tn.esprit.weatherhistory.exception.ResourceNotFoundException;
 import tn.esprit.weatherhistory.repository.ImportLogRepository;
 import tn.esprit.weatherhistory.repository.ObservationMeteoRepository;
 
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Service d'import de données météo historiques depuis Open-Meteo Archive.
@@ -98,6 +109,52 @@ public class ImportService {
             }
             throw new RuntimeException("Échec import : " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * Journal des imports Open-Meteo, paginé et filtrable.
+     * Le filtre from/to sélectionne les imports dont la période couverte chevauche [from, to].
+     */
+    @Transactional(readOnly = true)
+    public Page<ImportLogResponse> getImportLogs(
+            String villeId, StatutImport statut, LocalDate from, LocalDate to, int page, int size) {
+        if (page < 0) {
+            throw new IllegalArgumentException("Le numéro de page doit être >= 0");
+        }
+        if (size < 1 || size > 100) {
+            throw new IllegalArgumentException("La taille de page doit être comprise entre 1 et 100");
+        }
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new IllegalArgumentException("La date de début doit être <= date de fin");
+        }
+
+        Specification<ImportLog> specification = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (villeId != null && !villeId.isBlank()) {
+                predicates.add(cb.equal(root.get("villeId"), villeId));
+            }
+            if (statut != null) {
+                predicates.add(cb.equal(root.get("statut"), statut));
+            }
+            if (from != null) {
+                predicates.add(cb.greaterThanOrEqualTo(root.get("dateFin"), from));
+            }
+            if (to != null) {
+                predicates.add(cb.lessThanOrEqualTo(root.get("dateDebut"), to));
+            }
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        Pageable pageable = PageRequest.of(page, size,
+                Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
+        return importLogRepository.findAll(specification, pageable).map(ImportLogResponse::fromEntity);
+    }
+
+    @Transactional(readOnly = true)
+    public ImportLogResponse getImportLog(Long id) {
+        return importLogRepository.findById(id)
+                .map(ImportLogResponse::fromEntity)
+                .orElseThrow(() -> ResourceNotFoundException.importLog(id));
     }
 
     private CityDto fetchCityInfo(String villeId) {

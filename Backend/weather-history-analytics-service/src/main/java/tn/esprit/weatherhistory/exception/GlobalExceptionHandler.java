@@ -59,6 +59,36 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * 503 : Données indispensables absentes d'un service externe
+     */
+    @ExceptionHandler(ServiceIndisponibleException.class)
+    public ProblemDetail handleServiceIndisponible(ServiceIndisponibleException ex) {
+        log.warn("Service indisponible : {}", ex.getMessage());
+
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                ex.getMessage());
+        problem.setTitle("Service indisponible");
+        problem.setProperty("timestamp", Instant.now());
+        return problem;
+    }
+
+    /**
+     * 409 : Conflit métier
+     */
+    @ExceptionHandler(ConflitException.class)
+    public ProblemDetail handleConflict(ConflitException ex) {
+        log.warn("Conflit : {}", ex.getMessage());
+
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT,
+                ex.getMessage());
+        problem.setTitle("Conflit de données");
+        problem.setProperty("timestamp", Instant.now());
+        return problem;
+    }
+
+    /**
      * 400 : Validation des champs (Bean Validation)
      */
     @ExceptionHandler(MethodArgumentNotValidException.class)

@@ -110,7 +110,7 @@ Le profil `ms7` lance `postgres-ms7` (base `skycast_history`, port hote `5434`, 
 docker compose --profile ms7 up -d --build
 ```
 
-Routes via la Gateway : `GET /api/history/**` (jeton utilisateur requis), `POST/PUT/DELETE /api/history/**` (role `admin` requis). Exemples : `GET /api/history/cities/{villeId}/temperatures?from=2024-01-01&to=2024-12-31`, `GET /api/history/cities/{villeId}/stats?...`, `POST /api/history/import` et `GET /api/history/cities/{villeId}/vs-current` (meteo actuelle via MS3 si le profil `ms3` est actif).
+Routes via la Gateway : `GET /api/history/**` (jeton utilisateur requis), `POST/PUT/DELETE /api/history/**` (role `admin` requis). Exemples : `GET /api/history/cities/{villeId}/temperatures?from=2024-01-01&to=2024-12-31`, `GET /api/history/cities/{villeId}/stats?...`, `GET /api/history/cities/{villeId}/evolution?...&granularite=MONTH`, `GET /api/history/cities/{villeId}/climate-normals?...`, `GET /api/history/cities/{villeId}/records`, `GET /api/history/cities/{villeId}/indicators?...`, `GET /api/history/cities/{villeId}/export.csv`, `GET /api/history/imports?villeId=...`, `POST /api/history/import`, `POST /api/history/cities/{villeId}/sync-current` et `GET /api/history/cities/{villeId}/vs-current` (meteo actuelle via MS3 si le profil `ms3` est actif).
 
 ## 8. Tout lancer en meme temps
 

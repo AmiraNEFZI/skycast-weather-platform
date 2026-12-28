@@ -38,6 +38,11 @@ public interface ObservationMeteoRepository
             String villeId, LocalDate from, LocalDate to);
 
     /**
+     * Tout l'historique d'une ville, trié chronologiquement (records, export).
+     */
+    List<ObservationMeteo> findByVilleIdOrderByDateObservationAsc(String villeId);
+
+    /**
      * Supprimer toutes les observations d'une ville (lors de location.deleted)
      */
     @Modifying

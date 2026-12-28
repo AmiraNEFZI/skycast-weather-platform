@@ -17,4 +17,9 @@ public class ResourceNotFoundException extends RuntimeException {
         return new ResourceNotFoundException(
                 String.format("Aucune observation pour la ville '%s'", villeId));
     }
+
+    public static ResourceNotFoundException importLog(Long id) {
+        return new ResourceNotFoundException(
+                String.format("Journal d'import #%d introuvable", id));
+    }
 }

@@ -76,6 +76,9 @@ Le projet est structuré en 7 microservices :
 - Consulter les historiques de pluie et de vent
 - Générer des statistiques et des graphiques
 - Comparer les données historiques avec les conditions actuelles
+- Calculer des normales mensuelles, des records climatiques et des indicateurs agro-climatiques (jours chauds, gel, pluies intenses, sécheresses, degrés-jours de croissance)
+- Exporter l'historique d'une ville en CSV et journaliser les imports Open-Meteo
+- Capturer la météo actuelle MS3 dans l'historique quotidien
 
 **Base de données proposée :** PostgreSQL ou MySQL
 

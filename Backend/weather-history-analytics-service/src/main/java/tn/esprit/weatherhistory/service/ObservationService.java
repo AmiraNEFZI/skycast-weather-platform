@@ -12,14 +12,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tn.esprit.weatherhistory.dto.*;
 import tn.esprit.weatherhistory.entity.ObservationMeteo;
+import tn.esprit.weatherhistory.exception.ConflitException;
 import tn.esprit.weatherhistory.exception.ResourceNotFoundException;
 import tn.esprit.weatherhistory.repository.ObservationMeteoRepository;
 
 import java.time.LocalDate;
-import java.time.temporal.WeekFields;
-import java.time.temporal.TemporalAdjusters;
 import java.util.*;
-import java.util.stream.Collectors;
 
 /**
  * Service métier pour les observations météorologiques
@@ -45,7 +43,7 @@ public class ObservationService {
         // Vérifier doublon
         if (repository.existsByVilleIdAndDateObservation(
                 request.villeId(), request.dateObservation())) {
-            throw new IllegalArgumentException(
+            throw new ConflitException(
                     String.format("Une observation existe déjà pour ville '%s' et date %s",
                                   request.villeId(), request.dateObservation()));
         }
@@ -101,6 +99,15 @@ public class ObservationService {
             throw new IllegalArgumentException(
                     "Température minimale doit être <= température maximale");
         }
+
+        // Un changement de ville/date ne doit pas créer de doublon
+        repository.findByVilleIdAndDateObservation(request.villeId(), request.dateObservation())
+                .filter(autre -> !autre.getId().equals(id))
+                .ifPresent(autre -> {
+                    throw new ConflitException(String.format(
+                            "Une observation existe déjà pour ville '%s' et date %s",
+                            request.villeId(), request.dateObservation()));
+                });
 
         // Mise à jour
         entity.setVilleId(request.villeId());
@@ -204,6 +211,53 @@ public class ObservationService {
 
         return new VentSerieResponse(
                 villeId, observations.get(0).getVilleNom(), from, to, ventMax, serie);
+    }
+
+    /**
+     * Export CSV de l'historique d'une ville (UTF-8, séparateur virgule, RFC 4180).
+     * Les bornes from/to sont optionnelles ; sans borne, tout l'historique est exporté.
+     */
+    @Transactional(readOnly = true)
+    public String exporterCsv(String villeId, LocalDate from, LocalDate to) {
+        if (from != null && to != null && from.isAfter(to)) {
+            throw new IllegalArgumentException("La date de début doit être <= date de fin");
+        }
+        List<ObservationMeteo> observations = repository.findByVilleIdOrderByDateObservationAsc(villeId).stream()
+                .filter(o -> from == null || !o.getDateObservation().isBefore(from))
+                .filter(o -> to == null || !o.getDateObservation().isAfter(to))
+                .toList();
+        if (observations.isEmpty()) {
+            throw ResourceNotFoundException.ville(villeId);
+        }
+
+        StringBuilder csv = new StringBuilder(
+                "date_observation,ville_id,ville_nom,temp_min_c,temp_max_c,temp_moy_c,"
+                        + "precipitation_mm,vent_max_kmh,humidite_pct,source\r\n");
+        for (ObservationMeteo o : observations) {
+            csv.append(o.getDateObservation()).append(',')
+                    .append(champCsv(o.getVilleId())).append(',')
+                    .append(champCsv(o.getVilleNom())).append(',')
+                    .append(champCsv(o.getTempMin())).append(',')
+                    .append(champCsv(o.getTempMax())).append(',')
+                    .append(champCsv(o.getTempMoy())).append(',')
+                    .append(champCsv(o.getPrecipitationMm())).append(',')
+                    .append(champCsv(o.getVentMaxKmh())).append(',')
+                    .append(champCsv(o.getHumiditePct())).append(',')
+                    .append(o.getSource() != null ? o.getSource().name() : "")
+                    .append("\r\n");
+        }
+        return csv.toString();
+    }
+
+    private static String champCsv(Object valeur) {
+        if (valeur == null) {
+            return "";
+        }
+        String texte = valeur instanceof Double d ? Double.toString(d) : valeur.toString();
+        if (texte.contains(",") || texte.contains("\"") || texte.contains("\n") || texte.contains("\r")) {
+            return "\"" + texte.replace("\"", "\"\"") + "\"";
+        }
+        return texte;
     }
 
     private ObservationMeteo toEntity(ObservationRequest request) {
