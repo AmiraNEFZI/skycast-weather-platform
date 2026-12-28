@@ -22,7 +22,7 @@ export interface ChartPoint {
             <div class="table-scroll">
               <table>
                 <caption class="visually-hidden">{{ heading() }}</caption>
-                <thead><tr><th scope="col">Heure locale</th><th scope="col">{{ heading() }}</th>
+                <thead><tr><th scope="col">{{ labelHeading() }}</th><th scope="col">{{ heading() }}</th>
                   @if (compareRain()) { <th scope="col">Pluie (%)</th> }
                 </tr></thead>
                 <tbody>
@@ -57,6 +57,8 @@ export class SeriesChart {
   readonly unit = input<Parameters<Reading['transform']>[1]>('');
   readonly variant = input<'line' | 'bars'>('line');
   readonly compareRain = input(false);
+  readonly labelHeading = input('Heure locale');
+  readonly barMax = input<number | null>(null);
   protected readonly expanded = signal(false);
   private readonly canvas = viewChild<ElementRef<HTMLCanvasElement>>('plot');
   private readonly theme = inject(ThemeService).theme;
@@ -67,10 +69,11 @@ export class SeriesChart {
       const points = this.points();
       const style = this.variant();
       const compare = this.compareRain();
+      const barMax = this.barMax();
       this.theme();
       if (!canvas) return;
 
-      const paint = () => drawChart(canvas, points, style, compare);
+      const paint = () => drawChart(canvas, points, style, compare, barMax);
       paint();
       if (typeof ResizeObserver === 'undefined') return;
       const observer = new ResizeObserver(paint);
@@ -84,7 +87,13 @@ export class SeriesChart {
   }
 }
 
-function drawChart(canvas: HTMLCanvasElement, points: readonly ChartPoint[], style: 'line' | 'bars', compare: boolean): void {
+function drawChart(
+  canvas: HTMLCanvasElement,
+  points: readonly ChartPoint[],
+  style: 'line' | 'bars',
+  compare: boolean,
+  barMax: number | null,
+): void {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
   if (width < 90 || height === 0) return;
@@ -99,7 +108,9 @@ function drawChart(canvas: HTMLCanvasElement, points: readonly ChartPoint[], sty
   const colors = getComputedStyle(canvas);
   const values = points.map((point) => point.value).filter((value) => value !== null);
   const min = style === 'bars' ? 0 : Math.floor(Math.min(...values)) - 1;
-  const max = style === 'bars' ? 100 : Math.ceil(Math.max(...values)) + 1;
+  const max = style === 'bars'
+    ? barMax ?? Math.max(1, Math.ceil(Math.max(0, ...values)))
+    : Math.ceil(Math.max(...values)) + 1;
   const left = compare ? 36 : 30;
   const bottom = compare ? Math.round(height * .54) : height - 28;
   const plotWidth = width - left - 10;

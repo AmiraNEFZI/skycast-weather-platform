@@ -37,6 +37,11 @@ export const routes: Routes = [
     title: 'Air et UV | SkyCast',
   },
   {
+    path: 'historique',
+    loadComponent: () => import('./features/history/history-page').then(({ HistoryPage }) => HistoryPage),
+    title: 'Historique & climat | SkyCast',
+  },
+  {
     path: 'irrigation',
     loadComponent: () => import('./features/irrigation/irrigation-page').then(({ IrrigationPage }) => IrrigationPage),
     title: 'Irrigation | SkyCast',

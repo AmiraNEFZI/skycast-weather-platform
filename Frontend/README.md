@@ -18,6 +18,7 @@ Ouvrir `http://localhost:4200/`. Exécuter `npm run build` pour construire l’a
 | Routes | Accès |
 | --- | --- |
 | `/`, `/cartes`, `/previsions`, `/air-et-uv`, `/demonstration` | Tous les profils |
+| `/historique` | Tous les profils ; données MS7 après connexion, écritures réservées à l’administrateur |
 | `/favoris`, `/alertes` | Utilisateur |
 | `/administration` et ses rubriques `catalogue`, `meteo`, `previsions`, `comptes`, `air-et-uv` | Administrateur |
 
@@ -50,6 +51,12 @@ La démo a été vérifiée dans Chromium à 1 280 et 390 pixels, en Ciel Clair 
 - Consulter `/air-et-uv?ville=1`, vérifier l’UV à zéro et basculer de 24 h à 7 jours. La moyenne AQI reste calculée sur 24 h. Sur Sousse (`ville=2`), les mesures PM10 et UV actuelles sont absentes. Sur Ariana (`ville=8`), il n’y a ni relevé ni historique.
 
 Les horaires s’affichent dans le fuseau de la ville. Les relevés et prévisions sont simulés à partir de l’horloge de référence.
+
+## Vérifier l’historique et le climat (MS7)
+
+- Ouvrir « Historique » depuis le menu : un visiteur voit l’invitation à se connecter, sans appel aux données MS7.
+- En profil utilisateur connecté, choisir une ville et une période (30 jours, 1 an, 5 ans ou dates personnalisées), puis parcourir la vue d’ensemble, les normales et records, les indicateurs, la comparaison de périodes et les observations. L’export CSV est disponible depuis l’onglet Observations.
+- En profil administrateur, l’onglet Administration permet d’importer Open-Meteo, de capturer la météo actuelle MS3, de consulter le journal des imports et de créer, modifier ou supprimer des observations.
 
 ## Vérifier les sessions simulées
 

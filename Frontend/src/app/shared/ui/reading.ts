@@ -1,7 +1,7 @@
 import { inject, Pipe, PipeTransform } from '@angular/core';
 import { PreferencesData } from '../../features/favorites/data/preferences';
 
-type ReadingUnit = '°C' | '°F' | 'km/h' | '%' | 'µg/m³' | '';
+type ReadingUnit = '°C' | '°F' | 'km/h' | '%' | 'µg/m³' | 'mm' | '';
 const decimal = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
 
 @Pipe({ name: 'reading', pure: false })
