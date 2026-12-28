@@ -23,6 +23,8 @@ public class IrrigationEventPublisher {
     public static final String RK_BILAN = "irrigation.bilan.computed";
     public static final String RK_RESERVE_LOW = "irrigation.reserve.low";
     public static final String RK_RESTRICTION = "irrigation.restriction.published";
+    public static final String RK_RESTRICTION_UPDATED = "irrigation.restriction.updated";
+    public static final String RK_RESTRICTION_DELETED = "irrigation.restriction.deleted";
 
     private final RabbitTemplate rabbitTemplate;
     private final ObjectMapper objectMapper;
@@ -50,16 +52,43 @@ public class IrrigationEventPublisher {
 
     public void publierRestriction(Long restrictionId, String villeId, String villeNom, LocalDate dateDebut, LocalDate dateFin,
                                    String motif, List<String> userIds) {
+        Map<String, Object> payload = payloadRestriction(restrictionId, villeId, villeNom, dateDebut, dateFin, motif);
+        payload.put("userIds", userIds);
+        publier(RK_RESTRICTION, payload);
+    }
+
+    /**
+     * Publie la mise à jour d'une restriction. Routing key distincte de la création pour que
+     * MS5 ne recrée pas de notifications en double ; MS1 met à jour sa projection locale.
+     */
+    public void publierRestrictionMiseAJour(Long restrictionId, String villeId, String villeNom,
+                                             LocalDate dateDebut, LocalDate dateFin, String motif) {
+        Map<String, Object> payload = payloadRestriction(restrictionId, villeId, villeNom, dateDebut, dateFin, motif);
+        publier(RK_RESTRICTION_UPDATED, payload);
+    }
+
+    /**
+     * Publie la suppression d'une restriction ; MS1 supprime sa projection locale.
+     */
+    public void publierRestrictionSupprimee(Long restrictionId, String villeId) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("restrictionId", restrictionId);
         payload.put("villeId", villeId);
-        payload.put("villeNom", villeNom);  // Ajouté pour MS5/MS7
+        payload.put("occurredAt", Instant.now().toString());
+        publier(RK_RESTRICTION_DELETED, payload);
+    }
+
+    private Map<String, Object> payloadRestriction(Long restrictionId, String villeId, String villeNom,
+                                                   LocalDate dateDebut, LocalDate dateFin, String motif) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("restrictionId", restrictionId);
+        payload.put("villeId", villeId);
+        payload.put("villeNom", villeNom);
         payload.put("dateDebut", dateDebut);
         payload.put("dateFin", dateFin);
         payload.put("motif", motif);
-        payload.put("userIds", userIds);
         payload.put("occurredAt", Instant.now().toString());
-        publier(RK_RESTRICTION, payload);
+        return payload;
     }
 
     public void publierBilan(Long parcelleId, String userId, String villeId, String villeNom, String culture, LocalDate date,

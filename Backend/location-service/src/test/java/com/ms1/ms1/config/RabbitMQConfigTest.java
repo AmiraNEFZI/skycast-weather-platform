@@ -56,6 +56,35 @@ class RabbitMQConfigTest {
     }
 
     @Test
+    void ownsDurableQueuesForMs2RestrictionLifecycleEvents() {
+        TopicExchange exchange = config.skycastExchange();
+
+        Queue published = config.locationRestrictionsPublishedQueue();
+        Binding publishedBinding = config.locationRestrictionsPublishedBinding(published, exchange);
+        assertThat(published.getName()).isEqualTo("location.restrictions.published");
+        assertThat(published.isDurable()).isTrue();
+        assertThat(publishedBinding.getExchange()).isEqualTo("skycast.events");
+        assertThat(publishedBinding.getDestination()).isEqualTo("location.restrictions.published");
+        assertThat(publishedBinding.getRoutingKey()).isEqualTo("irrigation.restriction.published");
+
+        Queue updated = config.locationRestrictionsUpdatedQueue();
+        Binding updatedBinding = config.locationRestrictionsUpdatedBinding(updated, exchange);
+        assertThat(updated.getName()).isEqualTo("location.restrictions.updated");
+        assertThat(updated.isDurable()).isTrue();
+        assertThat(updatedBinding.getExchange()).isEqualTo("skycast.events");
+        assertThat(updatedBinding.getDestination()).isEqualTo("location.restrictions.updated");
+        assertThat(updatedBinding.getRoutingKey()).isEqualTo("irrigation.restriction.updated");
+
+        Queue deleted = config.locationRestrictionsDeletedQueue();
+        Binding deletedBinding = config.locationRestrictionsDeletedBinding(deleted, exchange);
+        assertThat(deleted.getName()).isEqualTo("location.restrictions.deleted");
+        assertThat(deleted.isDurable()).isTrue();
+        assertThat(deletedBinding.getExchange()).isEqualTo("skycast.events");
+        assertThat(deletedBinding.getDestination()).isEqualTo("location.restrictions.deleted");
+        assertThat(deletedBinding.getRoutingKey()).isEqualTo("irrigation.restriction.deleted");
+    }
+
+    @Test
     void publishesAndConsumesJsonWithJackson() {
         assertThat(config.jsonMessageConverter()).isInstanceOf(JacksonJsonMessageConverter.class);
     }

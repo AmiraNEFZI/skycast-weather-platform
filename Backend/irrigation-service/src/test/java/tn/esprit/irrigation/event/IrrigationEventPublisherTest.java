@@ -128,4 +128,44 @@ class IrrigationEventPublisherTest {
         assertEquals(List.of("user1", "user2"), payload.get("userIds"));
         assertNotNull(payload.get("occurredAt"));
     }
+
+    @Test
+    void publierRestrictionMiseAJour_utiliseRoutingKeyUpdated() throws Exception {
+        ArgumentCaptor<String> routingKeyCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
+
+        publisher.publierRestrictionMiseAJour(42L, "6", "Sfax",
+                LocalDate.of(2024, 12, 1), LocalDate.of(2024, 12, 31), "Nouveau motif");
+
+        verify(rabbitTemplate).send(eq("skycast.events"), routingKeyCaptor.capture(), messageCaptor.capture());
+        assertEquals("irrigation.restriction.updated", routingKeyCaptor.getValue());
+
+        String json = new String(messageCaptor.getValue().getBody(), java.nio.charset.StandardCharsets.UTF_8);
+        Map<String, Object> payload = objectMapper.readValue(json, Map.class);
+        assertEquals(42, payload.get("restrictionId"));
+        assertEquals("6", payload.get("villeId"));
+        assertEquals("Sfax", payload.get("villeNom"));
+        assertEquals("2024-12-01", payload.get("dateDebut"));
+        assertEquals("2024-12-31", payload.get("dateFin"));
+        assertEquals("Nouveau motif", payload.get("motif"));
+        assertNull(payload.get("userIds"));
+        assertNotNull(payload.get("occurredAt"));
+    }
+
+    @Test
+    void publierRestrictionSupprimee_utiliseRoutingKeyDeleted() throws Exception {
+        ArgumentCaptor<String> routingKeyCaptor = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
+
+        publisher.publierRestrictionSupprimee(42L, "6");
+
+        verify(rabbitTemplate).send(eq("skycast.events"), routingKeyCaptor.capture(), messageCaptor.capture());
+        assertEquals("irrigation.restriction.deleted", routingKeyCaptor.getValue());
+
+        String json = new String(messageCaptor.getValue().getBody(), java.nio.charset.StandardCharsets.UTF_8);
+        Map<String, Object> payload = objectMapper.readValue(json, Map.class);
+        assertEquals(42, payload.get("restrictionId"));
+        assertEquals("6", payload.get("villeId"));
+        assertNotNull(payload.get("occurredAt"));
+    }
 }

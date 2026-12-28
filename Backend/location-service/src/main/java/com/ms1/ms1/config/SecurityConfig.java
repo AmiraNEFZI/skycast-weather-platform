@@ -29,6 +29,11 @@ public class SecurityConfig {
                 // MS2-backed enrichment needs a USER/ADMIN token (MS2 requires it; MS1 forwards it).
                 // Declared before the public GET /cities/** rule below.
                 .requestMatchers(HttpMethod.GET, "/cities/*/restrictions").hasAnyRole("USER", "ADMIN")
+                // Asynchronous MS2 -> MS1 restriction read model: same audience as restrictions.
+                // Declared before the public GET /cities/** and /locations/** rules below.
+                .requestMatchers(HttpMethod.GET,
+                    "/cities/*/irrigation-restrictions", "/locations/restrictions")
+                    .hasAnyRole("USER", "ADMIN")
                 // Public reads: city catalogue, near-by search, geocoding and lookup aliases
                 .requestMatchers(HttpMethod.GET,
                     "/cities", "/cities/**",

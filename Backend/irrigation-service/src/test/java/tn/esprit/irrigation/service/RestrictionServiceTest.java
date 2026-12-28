@@ -94,6 +94,31 @@ class RestrictionServiceTest {
         assertEquals(debutPasse, response.dateDebut());
         assertEquals("Nouveau motif", response.motif());
         verify(restrictionRepository).save(restriction);
+        verify(eventPublisher).publierRestrictionMiseAJour(
+                1L, "12", "Sfax", debutPasse, LocalDate.now().plusDays(2), "Nouveau motif");
+    }
+
+    @Test
+    void supprimerPublieEvenementDeSuppression() {
+        RestrictionIrrigation restriction = restriction(LocalDate.now(), LocalDate.now().plusDays(3), "Motif");
+        when(restrictionRepository.findById(1L)).thenReturn(Optional.of(restriction));
+
+        restrictionService.supprimer(1L);
+
+        verify(restrictionRepository).delete(restriction);
+        verify(eventPublisher).publierRestrictionSupprimee(1L, "12");
+    }
+
+    @Test
+    void supprimerRestrictionIntrouvableRetourne404SansPublier() {
+        when(restrictionRepository.findById(99L)).thenReturn(Optional.empty());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> restrictionService.supprimer(99L)
+        );
+
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
         verifyNoInteractions(eventPublisher);
     }
 

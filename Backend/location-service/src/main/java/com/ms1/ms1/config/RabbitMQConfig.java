@@ -50,6 +50,14 @@ public class RabbitMQConfig {
     public static final String LOCATION_ALERT_ISSUED_QUEUE = "location.alerts.issued";
     public static final String LOCATION_ALERT_CANCELLED_QUEUE = "location.alerts.cancelled";
 
+    // MS2 (irrigation) -> MS1 (irrigation restriction read model)
+    public static final String RESTRICTION_PUBLISHED_ROUTING_KEY = "irrigation.restriction.published";
+    public static final String RESTRICTION_UPDATED_ROUTING_KEY = "irrigation.restriction.updated";
+    public static final String RESTRICTION_DELETED_ROUTING_KEY = "irrigation.restriction.deleted";
+    public static final String LOCATION_RESTRICTIONS_PUBLISHED_QUEUE = "location.restrictions.published";
+    public static final String LOCATION_RESTRICTIONS_UPDATED_QUEUE = "location.restrictions.updated";
+    public static final String LOCATION_RESTRICTIONS_DELETED_QUEUE = "location.restrictions.deleted";
+
     @Bean
     public TopicExchange skycastExchange() {
         // durable=true, autoDelete=false: identical declaration in every service.
@@ -93,6 +101,48 @@ public class RabbitMQConfig {
         return BindingBuilder.bind(locationAlertCancelledQueue)
                 .to(skycastExchange)
                 .with(ALERT_CANCELLED_ROUTING_KEY);
+    }
+
+    /** Queue MS1 reads {@code irrigation.restriction.published} events from MS2. */
+    @Bean
+    public Queue locationRestrictionsPublishedQueue() {
+        return QueueBuilder.durable(LOCATION_RESTRICTIONS_PUBLISHED_QUEUE).build();
+    }
+
+    @Bean
+    public Binding locationRestrictionsPublishedBinding(
+            Queue locationRestrictionsPublishedQueue, TopicExchange skycastExchange) {
+        return BindingBuilder.bind(locationRestrictionsPublishedQueue)
+                .to(skycastExchange)
+                .with(RESTRICTION_PUBLISHED_ROUTING_KEY);
+    }
+
+    /** Queue MS1 reads {@code irrigation.restriction.updated} events from MS2. */
+    @Bean
+    public Queue locationRestrictionsUpdatedQueue() {
+        return QueueBuilder.durable(LOCATION_RESTRICTIONS_UPDATED_QUEUE).build();
+    }
+
+    @Bean
+    public Binding locationRestrictionsUpdatedBinding(
+            Queue locationRestrictionsUpdatedQueue, TopicExchange skycastExchange) {
+        return BindingBuilder.bind(locationRestrictionsUpdatedQueue)
+                .to(skycastExchange)
+                .with(RESTRICTION_UPDATED_ROUTING_KEY);
+    }
+
+    /** Queue MS1 reads {@code irrigation.restriction.deleted} events from MS2. */
+    @Bean
+    public Queue locationRestrictionsDeletedQueue() {
+        return QueueBuilder.durable(LOCATION_RESTRICTIONS_DELETED_QUEUE).build();
+    }
+
+    @Bean
+    public Binding locationRestrictionsDeletedBinding(
+            Queue locationRestrictionsDeletedQueue, TopicExchange skycastExchange) {
+        return BindingBuilder.bind(locationRestrictionsDeletedQueue)
+                .to(skycastExchange)
+                .with(RESTRICTION_DELETED_ROUTING_KEY);
     }
 
     /** Sends event payloads as JSON instead of Java-serialised bytes, so other services can read them. */

@@ -161,8 +161,12 @@ public class RestrictionService {
 
         RestrictionIrrigation saved = restrictionRepository.save(restriction);
         log.info("Restriction {} modifiée : villeNom={}", id, villeInfo.nom());
-        
-        // Pas d'événement pour la modification
+
+        // MS1 met à jour sa projection locale (événement distinct de la création pour MS5)
+        eventPublisher.publierRestrictionMiseAJour(
+                saved.getId(), villeInfo.villeId(), villeInfo.nom(),
+                req.dateDebut(), req.dateFin(), req.motif()
+        );
         return toResponse(saved);
     }
 
@@ -171,7 +175,10 @@ public class RestrictionService {
         RestrictionIrrigation restriction = restrictionRepository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Restriction introuvable"));
 
+        Long restrictionId = restriction.getId();
+        String villeId = restriction.getVilleId();
         restrictionRepository.delete(restriction);
+        eventPublisher.publierRestrictionSupprimee(restrictionId, villeId);
         log.info("Restriction {} supprimée", id);
     }
 
