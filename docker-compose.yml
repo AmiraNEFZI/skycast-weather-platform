@@ -16,11 +16,15 @@
 #   MS6 (qualite de l'air et UV) :
 #       docker compose --profile ms6 up -d --build
 #
-# Tout lancer en meme temps (MS1 + MS2 + MS3 + MS4 + MS5 + MS6) :
-#       docker compose --profile amira --profile yassmin --profile ms3 --profile ms5 --profile ms6 up -d --build
+#   MS7 (historique meteo et analyse climatique) :
+#       docker compose --profile ms7 up -d --build
+#
+# Tout lancer en meme temps (MS1 + MS2 + MS3 + MS4 + MS5 + MS6 + MS7) :
+#       docker compose --profile amira --profile yassmin --profile ms3 --profile ms5 --profile ms6 --profile ms7 up -d --build
 #
 # Avant le premier lancement : copier .env.example en .env et remplir les mots de passe,
-# y compris MS5_DB_USERNAME/MS5_DB_PASSWORD (profil ms5) et INFLUXDB_TOKEN/INFLUXDB_ADMIN_PASSWORD (profil ms6).
+# y compris MS5_DB_USERNAME/MS5_DB_PASSWORD (profil ms5), INFLUXDB_TOKEN/INFLUXDB_ADMIN_PASSWORD (profil ms6)
+# et MS7_DB_USERNAME/MS7_DB_PASSWORD (profil ms7).
 # Les images sont nommees <compte Docker Hub>/skycast-...:1.0
 name: skycast
 
@@ -132,6 +136,26 @@ services:
       interval: 5s
       timeout: 5s
       retries: 12
+
+  postgres-ms7:
+    profiles: ["ms7"]
+    image: postgres:16-alpine
+    container_name: skycast-ms7-postgres
+    ports:
+      - "${MS7_POSTGRES_PORT:-5434}:5432"
+    environment:
+      POSTGRES_DB: skycast_history
+      # Repli sur les identifiants PostgreSQL MS1 pour ne pas casser les anciens .env.
+      POSTGRES_USER: ${MS7_DB_USERNAME:-weather_user}
+      POSTGRES_PASSWORD: ${MS7_DB_PASSWORD:-${POSTGRES_PASSWORD}}
+    volumes:
+      - ms7-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d skycast_history"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
 
   mailpit:                 # capture des courriels d'alerte MS5 (profil ms5)
     profiles: ["ms5"]
@@ -495,6 +519,56 @@ services:
       start_period: 240s
     restart: on-failure
 
+  # ---------- MS7 : Historique meteo et analyse climatique (profil ms7) ----------
+  ms7-history:
+    profiles: ["ms7"]
+    build:
+      context: ./Backend/weather-history-analytics-service
+      dockerfile: ../../docker/spring-service.Dockerfile
+    image: ${DOCKERHUB_USER:-local}/skycast-ms7-history:local
+    container_name: skycast-ms7
+    ports:
+      - "9087:9087"
+    depends_on:
+      postgres-ms7:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+      ms1-location:        # MS7 verifie les villes et recupere leurs coordonnees via MS1
+        condition: service_healthy
+      ms3-forecast:        # MS7 utilise la meteo actuelle de MS3 si le profil ms3 est actif
+        condition: service_healthy
+        required: false
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx256m"
+      SERVER_PORT: "9087"
+      DB_URL: jdbc:postgresql://postgres-ms7:5432/skycast_history
+      DB_USERNAME: ${MS7_DB_USERNAME:-weather_user}
+      DB_PASSWORD: ${MS7_DB_PASSWORD:-${POSTGRES_PASSWORD}}
+      EUREKA_URL: http://eureka-server:8761/eureka/
+      EUREKA_CLIENT_REGISTRY_FETCH_INTERVAL_SECONDS: "5"
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: "5672"
+      RABBITMQ_USERNAME: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS}
+      KEYCLOAK_ISSUER_URI: http://localhost:${KEYCLOAK_HTTP_PORT:-8080}/realms/SkyCast
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8080/realms/SkyCast/protocol/openid-connect/certs
+      MS1_VERIFICATION_ENABLED: ${MS7_MS1_VERIFICATION_ENABLED:-true}
+      OPENMETEO_ARCHIVE_URL: ${MS7_OPENMETEO_ARCHIVE_URL:-https://archive-api.open-meteo.com/v1/archive}
+      OPENMETEO_ARCHIVE_MAX_DAYS: ${MS7_OPENMETEO_MAX_DAYS:-366}
+      SECURITY_ENABLED: ${MS7_SECURITY_ENABLED:-true}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9087/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 240s
+    restart: on-failure
+
   # ---------- Passerelle + site web (communs a toutes les phases) ----------
   api-gateway:
     build:
@@ -536,6 +610,7 @@ services:
 volumes:
   postgres-data:
   ms5-postgres-data:
+  ms7-postgres-data:
   influxdb-data:
   mysql-data:
   mongo-data:

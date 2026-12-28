@@ -1,6 +1,6 @@
 # SkyCast - Docker Compose
 
-Tout tourne dans des conteneurs : MS1, MS2, MS3, MS4, MS5, MS6, PostgreSQL (MS1), MySQL (MS2), MongoDB (MS4), MongoDB dedie (MS3), PostgreSQL (MS5), InfluxDB (MS6), RabbitMQ, Keycloak, Eureka, Gateway et Frontend.
+Tout tourne dans des conteneurs : MS1, MS2, MS3, MS4, MS5, MS6, MS7, PostgreSQL (MS1), MySQL (MS2), MongoDB (MS4), MongoDB dedie (MS3), PostgreSQL (MS5), PostgreSQL (MS7), InfluxDB (MS6), RabbitMQ, Keycloak, Eureka, Gateway et Frontend.
 
 ## 1. Preparation
 
@@ -13,6 +13,8 @@ cp .env.example .env
 Renseigner aussi `MS5_DB_USERNAME` et `MS5_DB_PASSWORD` dans `.env` pour le profil `ms5` (si elles sont absentes, le compose retombe sur les identifiants PostgreSQL de MS1 pour ne pas casser les anciens `.env`).
 
 Pour le profil `ms6`, renseigner `INFLUXDB_ADMIN_USERNAME`, `INFLUXDB_ADMIN_PASSWORD`, `INFLUXDB_ORG`, `INFLUXDB_BUCKET` et `INFLUXDB_TOKEN` (token d'API InfluxDB). Options du planificateur : `MS6_SCHEDULER_ENABLED`, `MS6_SCHEDULER_CRON`, `MS6_SCHEDULER_CITY_IDS`.
+
+Pour le profil `ms7`, renseigner `MS7_DB_USERNAME` et `MS7_DB_PASSWORD` dans `.env` (si absents, le compose retombe sur l'utilisateur `weather_user` et le mot de passe PostgreSQL de MS1). `MS7_POSTGRES_PORT` (defaut `5434`) et `MS7_MS1_VERIFICATION_ENABLED` (defaut `true`) sont optionnels.
 
 Si le port `8080` est deja pris sur votre machine (par exemple par Oracle XE), mettre dans `.env` :
 
@@ -100,16 +102,26 @@ MS5 consomme cette routing key via la queue durable `ms5.air-quality-updated.que
 
 Routes publiques via la Gateway : `GET /api/air-quality/current/{villeId}`, `GET /api/air-quality/current/{villeId}/auto`, `GET /api/air-quality/history/{villeId}?hours=24` et `GET /api/air-quality/average/{villeId}`. Les ecritures/synchronisations (`POST /api/air-quality/releves`, `PUT/DELETE /api/air-quality/releves/...`, `POST /api/air-quality/sync/{villeId}`, `POST /api/air-quality/history/{villeId}/import`) necessitent un jeton Keycloak avec le role `admin`.
 
-## 7. Tout lancer en meme temps
+## 7. MS7 : historique meteo et analyse climatique (profil ms7)
+
+Le profil `ms7` lance `postgres-ms7` (base `skycast_history`, port hote `5434`, volume `ms7-postgres-data`) et `ms7-history` (port `9087`, nom Eureka `weather-history-service`). MS7 lit les villes et leurs coordonnees via MS1 (Eureka), importe l'historique depuis Open-Meteo Archive, stocke les observations dans PostgreSQL et consomme `location.deleted` via la queue durable `history.location.deleted.queue`.
 
 ```bash
-docker compose --profile amira --profile yassmin --profile ms3 --profile ms5 --profile ms6 up -d --build
+docker compose --profile ms7 up -d --build
 ```
 
-Les volumes (`postgres-data`, `mysql-data`, `mongo-data`, `ms3-mongo-data`, `ms5-postgres-data`, `influxdb-data`, `keycloak-data`) sont conserves entre les phases. Pour repartir de zero :
+Routes via la Gateway : `GET /api/history/**` (jeton utilisateur requis), `POST/PUT/DELETE /api/history/**` (role `admin` requis). Exemples : `GET /api/history/cities/{villeId}/temperatures?from=2024-01-01&to=2024-12-31`, `GET /api/history/cities/{villeId}/stats?...`, `POST /api/history/import` et `GET /api/history/cities/{villeId}/vs-current` (meteo actuelle via MS3 si le profil `ms3` est actif).
+
+## 8. Tout lancer en meme temps
 
 ```bash
-docker compose --profile amira --profile yassmin --profile ms3 --profile ms5 --profile ms6 down -v
+docker compose --profile amira --profile yassmin --profile ms3 --profile ms5 --profile ms6 --profile ms7 up -d --build
+```
+
+Les volumes (`postgres-data`, `mysql-data`, `mongo-data`, `ms3-mongo-data`, `ms5-postgres-data`, `ms7-postgres-data`, `influxdb-data`, `keycloak-data`) sont conserves entre les phases. Pour repartir de zero :
+
+```bash
+docker compose --profile amira --profile yassmin --profile ms3 --profile ms5 --profile ms6 --profile ms7 down -v
 ```
 
 ## URLs utiles
@@ -125,6 +137,7 @@ docker compose --profile amira --profile yassmin --profile ms3 --profile ms5 --p
 | MS4 | http://localhost:8084/api |
 | MS5 | http://localhost:8095 |
 | MS6 | http://localhost:8086 |
+| MS7 | http://localhost:9087 |
 | InfluxDB | http://localhost:8088 |
 | Eureka | http://localhost:8761 |
 | RabbitMQ management | http://localhost:15673 (`RABBITMQ_DEFAULT_USER` / `RABBITMQ_DEFAULT_PASS`) |
