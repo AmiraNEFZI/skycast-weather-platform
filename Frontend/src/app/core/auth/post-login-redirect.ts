@@ -3,7 +3,7 @@ import { Router } from '@angular/router';
 import { SESSION } from '../session/session-provider';
 
 /**
- * Service that redirects admin users to /administration/catalogue after login.
+ * Service that redirects admin users to /administration/dashboard after login.
  * Regular users stay on the current page.
  */
 @Injectable({ providedIn: 'root' })
@@ -61,8 +61,8 @@ export class PostLoginRedirect {
     if (currentSession.role === 'admin') {
       // If admin is NOT already on backoffice, redirect
       if (!currentUrl.startsWith('/administration')) {
-        console.log('[PostLoginRedirect] Admin detected, redirecting to backoffice catalogue');
-        this.router.navigate(['/administration/catalogue'], { replaceUrl: true });
+        console.log('[PostLoginRedirect] ✅ Admin detected, redirecting to backoffice dashboard');
+        this.router.navigate(['/administration/dashboard'], { replaceUrl: true });
       } else {
         console.log('[PostLoginRedirect] Admin already on backoffice path:', currentUrl);
       }

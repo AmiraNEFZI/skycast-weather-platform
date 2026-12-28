@@ -85,7 +85,7 @@ class Ms1CommunicationTest {
 
     @DynamicPropertySource
     static void registerFakeMs1(DynamicPropertyRegistry registry) {
-        registry.add("spring.cloud.discovery.client.simple.instances.MS1[0].uri",
+        registry.add("spring.cloud.discovery.client.simple.instances.ms1[0].uri",
                 () -> "http://localhost:" + FAKE_MS1.getAddress().getPort());
     }
 

@@ -39,12 +39,13 @@ public class PrevisionHoraireService {
     }
 
     public List<PrevisionHoraireResponse> getByVilleId(String villeId) {
-        // Return forecasts from CURRENT HOUR onwards (not past data)
+        // Return the full 7-day forecast from CURRENT HOUR onwards (not past data).
+        // Consumers such as MS5 need the complete horizon to evaluate 24h rain
+        // probability and 2-consecutive-day heatwave rules; the UI slices 24h.
         LocalDateTime now = LocalDateTime.now();
         return repository.findByVilleIdOrderByDateHeureAsc(villeId)
                 .stream()
                 .filter(p -> !p.getDateHeure().isBefore(now)) // Only current and future hours
-                .limit(24) // Max 24 hours
                 .map(this::toResponse)
                 .collect(Collectors.toList());
     }

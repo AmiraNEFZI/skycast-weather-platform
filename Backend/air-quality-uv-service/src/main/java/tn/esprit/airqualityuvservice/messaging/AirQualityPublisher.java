@@ -55,6 +55,13 @@ public class AirQualityPublisher {
             throw new IllegalArgumentException(
                     "Impossible de convertir les mesures en JSON", e
             );
+        } catch (Exception e) {
+            // Team contract: a broker outage must never fail the air-quality sync.
+            log.warn(
+                    "Publication AQI/UV impossible pour la ville {} : {}",
+                    evenement.localisationId(),
+                    e.getMessage()
+            );
         }
     }
 }
