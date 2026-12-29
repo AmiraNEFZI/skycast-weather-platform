@@ -132,6 +132,7 @@ public class PrevisionQuotidienneService {
                     } else {
                         existing.setTemperatureMin(prevision.getTemperatureMin());
                         existing.setTemperatureMax(prevision.getTemperatureMax());
+                        existing.setProbabilitePluie(prevision.getProbabilitePluie());
                         existing.setCondition(prevision.getCondition());
                         existing.setModifieLe(LocalDateTime.now());
                         repository.save(existing);
@@ -174,6 +175,7 @@ public class PrevisionQuotidienneService {
                 .date(doc.getDate())
                 .temperatureMin(doc.getTemperatureMin())
                 .temperatureMax(doc.getTemperatureMax())
+                .probabilitePluie(doc.getProbabilitePluie())
                 .condition(doc.getCondition())
                 .source(doc.getSource())
                 .modifiePar(doc.getModifiePar())

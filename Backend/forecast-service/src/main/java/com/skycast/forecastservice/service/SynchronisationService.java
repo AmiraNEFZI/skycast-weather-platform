@@ -261,6 +261,7 @@ public class SynchronisationService {
                         .date(date)
                         .temperatureMin(min)
                         .temperatureMax(max)
+                        .probabilitePluie(prob != null ? prob : 0)
                         .condition(condition)
                         .source(SourcePrevision.OPEN_METEO)
                         .modifieLe(LocalDateTime.now())

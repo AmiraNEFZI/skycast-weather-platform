@@ -95,7 +95,7 @@ public class DecisionService {
         }
 
         // 3. Récupérer la prévision météo (uniquement si pas de restriction)
-        Integer proba = forecastClient.probaPluie24h(parcelle.getVilleId());
+        Integer proba = forecastClient.probaPluie(parcelle.getVilleId());
         String prevision = proba == null ? "INDISPONIBLE" : "DISPONIBLE";
 
         // 4. Réserve >= seuil : pas besoin d'irriguer

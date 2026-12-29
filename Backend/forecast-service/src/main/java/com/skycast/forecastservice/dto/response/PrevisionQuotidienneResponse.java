@@ -16,6 +16,8 @@ public class PrevisionQuotidienneResponse {
     private LocalDate date;
     private Double temperatureMin;
     private Double temperatureMax;
+    /** Probabilité maximale de pluie du jour en % – null si non renseignée */
+    private Integer probabilitePluie;
     private ConditionMeteo condition;
     private SourcePrevision source;
     private String modifiePar;

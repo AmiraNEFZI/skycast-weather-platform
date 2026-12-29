@@ -40,6 +40,9 @@ public class PrevisionQuotidienne {
     /** Température maximale du jour en °C */
     private Double temperatureMax;
 
+    /** Probabilité maximale de pluie du jour en % – null si non renseignée */
+    private Integer probabilitePluie;
+
     /** Condition météo de la journée */
     private ConditionMeteo condition;
 

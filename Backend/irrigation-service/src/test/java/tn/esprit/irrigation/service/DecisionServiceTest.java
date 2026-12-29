@@ -102,7 +102,7 @@ class DecisionServiceTest {
                 .thenReturn(Optional.of(parcelle));
         when(bilanHydriqueRepository.findLastBilanByParcelleId(eq(1L)))
                 .thenReturn(Optional.empty());
-        lenient().when(forecastClient.probaPluie24h(eq("ville1")))
+        lenient().when(forecastClient.probaPluie(eq("ville1")))
                 .thenReturn(null); // MS3 indisponible (mais non appelé si restriction active)
         when(restrictionRepository.findActivesAt(eq("ville1"), any(LocalDate.class)))
                 .thenReturn(List.of(restriction));
@@ -132,7 +132,7 @@ class DecisionServiceTest {
                 .thenReturn(Optional.of(dernierBilan));
         when(irrigationRepository.findByParcelleIdAndDateIrrigationGreaterThanEqual(eq(1L), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(forecastClient.probaPluie24h(eq("ville1")))
+        when(forecastClient.probaPluie(eq("ville1")))
                 .thenReturn(null); // MS3 indisponible
         lenient().when(restrictionRepository.findActivesAt(eq("ville1"), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
@@ -164,7 +164,7 @@ class DecisionServiceTest {
                 .thenReturn(Collections.emptyList());
         lenient().when(restrictionRepository.findActivesAt(eq("ville1"), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(forecastClient.probaPluie24h(eq("ville1")))
+        when(forecastClient.probaPluie(eq("ville1")))
                 .thenReturn(80);
 
         // When
@@ -192,7 +192,7 @@ class DecisionServiceTest {
                 .thenReturn(Collections.emptyList());
         lenient().when(restrictionRepository.findActivesAt(eq("ville1"), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(forecastClient.probaPluie24h(eq("ville1")))
+        when(forecastClient.probaPluie(eq("ville1")))
                 .thenReturn(null);
 
         // When
@@ -231,7 +231,7 @@ class DecisionServiceTest {
                 .thenReturn(Collections.emptyList());
         lenient().when(restrictionRepository.findActivesAt(eq("ville1"), any(LocalDate.class)))
                 .thenReturn(Collections.emptyList());
-        when(forecastClient.probaPluie24h(eq("ville1")))
+        when(forecastClient.probaPluie(eq("ville1")))
                 .thenReturn(null);
 
         // When
