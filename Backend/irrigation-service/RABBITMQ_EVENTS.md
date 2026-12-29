@@ -13,7 +13,7 @@ Tous les microservices SkyCast utilisent cet exchange unique. Chaque service dé
 
 ## 📤 Événements PUBLIÉS par MS2
 
-MS2 publie 3 types d'événements métier en **JSON** (`application/json`, UTF-8) :
+MS2 publie 5 routing keys d'événements métier en **JSON** (`application/json`, UTF-8) :
 
 ### 1️⃣ `irrigation.bilan.computed` — Bilan hydrique calculé
 
@@ -95,25 +95,61 @@ MS2 publie 3 types d'événements métier en **JSON** (`application/json`, UTF-8
 ```json
 {
   "restrictionId": 42,
-  "villeId": "sfax",
+  "villeId": "6",
+  "villeNom": "Sfax",
   "dateDebut": "2024-12-01",
   "dateFin": "2024-12-31",
   "motif": "Sécheresse \"extrême\" en cours",
-  "userIds": ["auth0|user1", "auth0|user2"],
+  "userIds": ["user1", "user2"],
   "occurredAt": "2024-11-28T10:00:00.000Z"
 }
 ```
 
 **Champs** :
 - `restrictionId` (number) : ID de la restriction
-- `villeId` (string) : Ville concernée
+- `villeId` (string) : `cities.id` de MS1 en texte (ex. `"6"` ; anciens slugs tolérés en secours)
+- `villeNom` (string) : Nom de la ville (informatif, ajouté pour MS5 / MS1)
 - `dateDebut` (string ISO) : Date de début
 - `dateFin` (string ISO) : Date de fin
 - `motif` (string) : Raison de la restriction (peut contenir guillemets/sauts de ligne)
 - `userIds` (array string) : Liste des agriculteurs concernés (parcelles dans cette ville)
 - `occurredAt` (string ISO) : Timestamp de l'événement
 
-**Consommateurs potentiels** : MS5 Notifications (alerte agriculteurs), MS7 Analytics.
+**Consommateurs** : MS5 Notifications (alerte agriculteurs), **MS1** (projection
+`location.restrictions.published`), MS7 Analytics.
+
+---
+
+### 4️⃣ `irrigation.restriction.updated` — Restriction d'eau modifiée
+
+**Quand** : Un admin modifie les dates ou le motif d'une restriction existante. Routing key distinct
+de `published` pour éviter que MS5 ne renvoie une notification en double ; MS1 rafraîchit sa
+projection.
+
+**Payload** : identique à `irrigation.restriction.published`, **sans `userIds`**, avec un
+`occurredAt` mis à jour.
+
+**Consommateur** : **MS1** (`location.restrictions.updated`).
+
+---
+
+### 5️⃣ `irrigation.restriction.deleted` — Restriction d'eau supprimée
+
+**Quand** : Un admin supprime une restriction d'eau.
+
+**Payload** :
+```json
+{
+  "restrictionId": 42,
+  "villeId": "6",
+  "occurredAt": "2024-12-28T10:00:00.000Z"
+}
+```
+
+**Consommateur** : **MS1** (`location.restrictions.deleted`) : marque la restriction comme
+supprimée ou enregistre un tombeau si la création n'a jamais été reçue, afin d'empêcher un rejeu
+tardif de `published`/`updated` de la ressusciter. L'idempotence et l'ordre sont assurés par
+`restrictionId` + `occurredAt` côté MS1.
 
 ---
 

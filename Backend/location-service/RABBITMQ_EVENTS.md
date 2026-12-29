@@ -14,6 +14,7 @@ MS1 ──(location.deleted)─────► [skycast.events] ──► queues
 MS1 ──(location.city.stored)─► [skycast.events] ──► queues optionnelles (ex. MS3, MS5, MS7)
 MS5 ──(notification.processed)► [skycast.events] ──► location.notifications ──► MS1
 MS5 ──(alert.issued / alert.cancelled)► [skycast.events] ──► location.alerts.* ──► MS1
+MS2 ──(irrigation.restriction.*)─────► [skycast.events] ──► location.restrictions.* ──► MS1
 ```
 
 > Côté REST, l'API MS1 existante est conservée telle quelle (`id` numérique, `villeId` slug
@@ -183,6 +184,58 @@ Côté MS1 (`CityAlertListener` → `CityAlertService`, DTO `AlertIssuedEvent` /
 Contrat détaillé côté producteur MS5 (code + procédure de test) :
 [`MS5_ALERTS_TO_MS1_CONTRACT.md`](MS5_ALERTS_TO_MS1_CONTRACT.md).
 
+### `irrigation.restriction.published` / `.updated` / `.deleted` — publiés par MS2
+
+MS2 publie le cycle de vie de ses restrictions d'eau sur `skycast.events`. MS1 maintient une
+**projection locale en lecture seule** (table `city_restrictions`, migration Flyway
+`V6__create_city_restrictions.sql`), exposée via `GET /cities/{cityId}/restrictions` et
+`GET /restrictions`. MS1 crée **ses propres queues durables**, une par routing key :
+`location.restrictions.published`, `location.restrictions.updated` et
+`location.restrictions.deleted`.
+
+```json
+// routing key: irrigation.restriction.published (ou irrigation.restriction.updated)
+{
+  "restrictionId": 42,
+  "villeId": "6",
+  "villeNom": "Sfax",
+  "dateDebut": "2026-12-30",
+  "dateFin": "2027-01-15",
+  "motif": "Sécheresse",
+  "userIds": ["user1"],
+  "occurredAt": "2026-12-29T10:00:00Z"
+}
+```
+
+```json
+// routing key: irrigation.restriction.deleted
+{
+  "restrictionId": 42,
+  "villeId": "6",
+  "occurredAt": "2026-12-29T18:00:00Z"
+}
+```
+
+| Champ | Type | `published` / `updated` | `deleted` | Notes |
+|---|---|---|---|---|
+| `restrictionId` | Long | obligatoire | obligatoire | identifiant MS2, clé de la projection MS1 |
+| `villeId` | String | obligatoire | obligatoire (tombeau) | `cities.id` de MS1 en texte (`"6"`) ; ancien slug accepté en secours |
+| `villeNom` | String | optionnel | — | informatif, ignoré par MS1 |
+| `dateDebut` / `dateFin` | LocalDate | obligatoires | — | `dateFin >= dateDebut` |
+| `motif` | String | obligatoire (≤ 200 car.) | — | motif de la restriction |
+| `userIds` | List\<String\> | optionnel | — | ignoré par MS1 (utilisé par MS5) |
+| `occurredAt` | Instant (ISO-8601 UTC) | obligatoire | obligatoire | ordonnancement des événements |
+
+Côté MS1 (`CityRestrictionListener` → `CityRestrictionService`, DTO
+`RestrictionPublishedEvent` / `RestrictionDeletedEvent` avec
+`@JsonIgnoreProperties(ignoreUnknown = true)` et converter `INFERRED`) :
+
+- **Idempotence / ordre** : upsert par `restrictionId`, événement antérieur à `occurredAt`
+  stocké ignoré ; une suppression reçue avant la création crée un tombeau qui bloque un rejeu
+  tardif de `published`/`updated`.
+- **Rejet** : champ obligatoire manquant, date invalide, ville inconnue ou incohérence de ville →
+  exception → rejeté sans requeue (`default-requeue-rejected=false`).
+
 ## 3. Configuration RabbitMQ de MS1
 
 ```java
@@ -195,6 +248,14 @@ public static final String ALERT_ISSUED_ROUTING_KEY = "alert.issued";
 public static final String ALERT_CANCELLED_ROUTING_KEY = "alert.cancelled";
 public static final String LOCATION_ALERT_ISSUED_QUEUE = "location.alerts.issued";
 public static final String LOCATION_ALERT_CANCELLED_QUEUE = "location.alerts.cancelled";
+
+// MS2 -> MS1 : projection des restrictions d'irrigation
+public static final String RESTRICTION_PUBLISHED_ROUTING_KEY = "irrigation.restriction.published";
+public static final String RESTRICTION_UPDATED_ROUTING_KEY = "irrigation.restriction.updated";
+public static final String RESTRICTION_DELETED_ROUTING_KEY = "irrigation.restriction.deleted";
+public static final String LOCATION_RESTRICTIONS_PUBLISHED_QUEUE = "location.restrictions.published";
+public static final String LOCATION_RESTRICTIONS_UPDATED_QUEUE = "location.restrictions.updated";
+public static final String LOCATION_RESTRICTIONS_DELETED_QUEUE = "location.restrictions.deleted";
 
 @Bean
 public TopicExchange skycastExchange() {
